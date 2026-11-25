@@ -27,7 +27,8 @@
   if (typeof document === 'undefined') return api;
 
   const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const t = (key, english, params) => root.MateI18n ? root.MateI18n.t(key, english, params) : english;
+  const globals = typeof globalThis !== 'undefined' ? globalThis : {};
+  const t = (key, english, params) => globals.MateI18n ? globals.MateI18n.t(key, english, params) : english;
   let selection; try { selection = parse(localStorage.getItem(KEY)); } catch { selection = resolve(DEFAULT); }
   let committed = selection, sequence = 0, loading = false;
   let status = t('appearance.saved', 'Saved for this installation.');
@@ -89,8 +90,8 @@
         let deviceSaved = false;
         try {localStorage.setItem(KEY,JSON.stringify(committed));deviceSaved=true;}
         catch { /* the server copy is the durable one */ }
-        if(root.MateSettings) {
-          try { await root.MateSettings.save({appearance: committed}); }
+        if(globals.MateSettings) {
+          try { await globals.MateSettings.save({appearance: committed}); }
           catch { status = deviceSaved ? t('appearance.savedDevice','Saved on this device only. The server could not store it.') : t('appearance.applied','Applied for this visit. Storage is unavailable.'); }
         }
       }

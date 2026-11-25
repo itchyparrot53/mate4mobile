@@ -251,19 +251,19 @@
   function renderSummary() {
     const s=state.summary;
     if(!s?.car){ set('screen-title',p('Your Tesla')); set('vehicle-state',p('No car recorded yet')); set('freshness',p('Your vehicle will appear when TeslaMate starts logging.')); set('soc','—'); set('range','—'); return; }
-    const t=s.telemetry, charge=s.charging;
+    const tm=s.telemetry, charge=s.charging;
     set('sidebar-name',s.car.name); if(state.view==='now')set('screen-title',s.car.name);
-    set('soc',`${n(t?.battery)}${t?.battery!=null?'%':''}`); set('range',t?.rangeKm!=null?`${dist(t.rangeKm)} ${units()}`:t('now.rangeMissing','Range not recorded'));
-    $('battery-fill').style.width=`${Math.max(0,Math.min(100,t?.battery || 0))}%`;
-    $('battery-icon').classList.toggle('charging',s.status.state==='charging'); $('battery-icon').classList.toggle('low',t?.battery<20);
+    set('soc',`${n(tm?.battery)}${tm?.battery!=null?'%':''}`); set('range',tm?.rangeKm!=null?`${dist(tm.rangeKm)} ${units()}`:t('now.rangeMissing','Range not recorded'));
+    $('battery-fill').style.width=`${Math.max(0,Math.min(100,tm?.battery || 0))}%`;
+    $('battery-icon').classList.toggle('charging',s.status.state==='charging'); $('battery-icon').classList.toggle('low',tm?.battery<20);
     const names={online:p('Parked'),offline:p('Offline'),asleep:p('Asleep'),driving:p('Driving'),charging:p('Charging'),unknown:p('Status unavailable')};
     const label=names[s.status.state]||p('Status unavailable');
     set('vehicle-state',`${label}${charge?.powerKw!=null?' · '+n(charge.powerKw)+' kW':''}`);
     $('vehicle-state').classList.toggle('charging',s.status.state==='charging'); set('sidebar-state',label);
-    set('sidebar-range',`${n(t?.battery)}% · ${dist(t?.rangeKm)} ${units()}`);
-    set('odometer',`${dist(t?.odometerKm)} ${units()} odometer`); set('sidebar-odometer',`${dist(t?.odometerKm)} ${units()} odometer`);
+    set('sidebar-range',`${n(tm?.battery)}% · ${dist(tm?.rangeKm)} ${units()}`);
+    set('odometer',`${dist(tm?.odometerKm)} ${units()} odometer`); set('sidebar-odometer',`${dist(tm?.odometerKm)} ${units()} odometer`);
     set('software-version',s.software?t('now.softwareRecorded','Software {version}',{version:s.software.version}):t('now.softwareMissing','Software not recorded'));
-    set('quick-climate',t?.insideC!=null?`${temp(t.insideC)} inside`:p('Climate'));
+    set('quick-climate',tm?.insideC!=null?`${temp(tm.insideC)} inside`:p('Climate'));
     $('demo-banner').classList.toggle('hidden',!s.demo);
     $('live-charge').classList.toggle('hidden',!charge?.active);
     if(charge?.active){set('live-power',`${n(charge.powerKw)} kW`);set('live-added',charge.addedKwh!=null?t('now.energyAdded','{kwh} kWh added',{kwh:n(charge.addedKwh,1)}):t('now.energyNotRecorded','Energy not recorded'));set('live-since',t('now.since','Since {time}',{time:time(charge.startedAt)}));$('live-fill').style.width=`${Math.max(0,Math.min(100,charge.currentLevel||0))}%`;}
