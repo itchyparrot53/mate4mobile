@@ -286,18 +286,20 @@ Then guide me through the next step. Do not start with a generic install script.
 </details>
 
 <details>
-<summary><strong>Currency, vehicle appearance and other settings</strong></summary>
+<summary><strong>Currency, language, vehicle appearance and other settings</strong></summary>
 
-**Currency and timezone** are configured in `.env`:
+**Currency and timezone** have deployment defaults in `.env`:
 
 ```dotenv
 CURRENCY=GBP
 TZ=Europe/London
 ```
 
-Use `EUR`, `USD`, `CAD`, `AUD`, `JPY` or another supported currency. This formats stored amounts; it does not convert them. See [configuration](docs/CONFIGURATION.md#currency) for all options and how to apply changes.
+Use `EUR`, `USD`, `CAD`, `AUD`, `JPY` or another supported currency. This formats stored amounts; it does not convert them. A currency chosen in Preferences overrides `CURRENCY` without editing `.env`. See [configuration](docs/CONFIGURATION.md#currency) for all options and how to apply changes.
 
-**Vehicle and units** are in the app’s Preferences. Choose from seven model/generation presets and 39 paint choices, plus miles or kilometres. These settings stay on your device; imagery represents a model, not an exact VIN configuration.
+**Language** follows the browser the first time, then your choice of English, German, French, Spanish, Italian, Dutch, Portuguese, Polish, Swedish, Danish, Norwegian or Finnish. Picking a language suggests the currency usually used with it — German suggests EUR, Polish PLN, Swedish SEK — but you can keep any currency, because this only changes formatting.
+
+**Vehicle, language, currency and units** live in the app’s Preferences. Choose from seven model/generation presets and 39 paint choices, plus miles or kilometres. They are saved on your server, not just in one browser: a phone, tablet and desktop you sign in from show the same dashboard. Settings survive upgrades on the `mate4mobile-data` volume and fall back to the deployment defaults if you delete `config.json`. Imagery represents a model, not an exact VIN configuration.
 
 **Brand assets** are available in the [brand kit](brand/README.md) and [visual brand board](https://itchyparrot53.github.io/mate4mobile/brand/).
 
@@ -326,7 +328,11 @@ Open your private HTTPS address in Safari on iPhone or a supported browser on An
 
 ### Can I choose my model and paint colour?
 
-Yes. Preferences includes seven model/generation presets and 39 colour choices. These are representative vehicle renders, not exact VIN configurations. Your selection stays on your device.
+Yes. Preferences includes seven model/generation presets and 39 colour choices. These are representative vehicle renders, not exact VIN configurations. Your selection is stored on your server, so it follows you to another browser.
+
+### Which languages are available?
+
+English, German, French, Spanish, Italian, Dutch, Portuguese, Polish, Swedish, Danish, Norwegian and Finnish, selectable in Preferences. The first visit follows your browser language. Choosing a language suggests its usual currency but never converts recorded costs.
 
 ### Does it work offline?
 

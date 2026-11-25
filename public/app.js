@@ -2,6 +2,7 @@
 
 (() => {
   const $ = id => document.getElementById(id);
+  const t = (key, english, params) => window.MateI18n.t(key, english, params);
   const paths = {
     car: '<path d="m4 10 2-6h12l2 6M3 10h18v8H3zM6 18v2m12-2v2M6 13h2m8 0h2M5 10h14"/>',
     bolt: '<path d="m13 2-8 12h6l-1 8 9-13h-6z"/>',
@@ -24,17 +25,27 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const stored = key => { try { return localStorage.getItem(key); } catch { return null; } };
   const save = (key, value) => { try { localStorage.setItem(key, value); } catch { /* preferences remain available in memory */ } };
-  const state = { authed: false, generation: 0, view: 'now', units: stored('tm_units'), summary: null, hours: 24, days: 30,
+  const state = { authed: false, generation: 0, view: 'now', units: stored('tm_units'), settings: null, summary: null, hours: 24, days: 30,
     series: [], batteryEvents:[], chargeDays:30, chargeMode:'energy', chargingStats:null, stats: {}, health: null, drives: null, charges: null, activity:null, today:null, activityCursor:null, activityMore:false, activityAsOf:null,
     more: {}, busy: new Map(), errors: new Set(), lastOk: 0 };
   const titles = { now: 'Vehicle', activity:'Activity', drives: 'Drives', charges: 'Charging', stats: 'Energy' };
+  function relabelTitles() {
+    Object.assign(titles, {now:t('nav.vehicle','Vehicle'),activity:t('nav.activity','Activity'),drives:t('nav.drives','Drives'),charges:t('nav.charges','Charging'),stats:t('nav.energy','Energy')});
+  }
+  relabelTitles();
   const units = () => ['mi','km'].includes(state.units) ? state.units : state.summary?.settings?.units || 'km';
   const distance = km => km == null ? null : Number(km) / (units() === 'mi' ? 1.609344 : 1);
   const n = (value, digits = 0) => value == null || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString('en-GB', {minimumFractionDigits: digits, maximumFractionDigits: digits});
   const dist = (km, digits = 0) => n(distance(km), digits);
   const temp = c => c == null ? '—' : `${n(state.summary?.settings?.temperature === 'F' ? c * 1.8 + 32 : c)}°${state.summary?.settings?.temperature === 'F' ? 'F' : 'C'}`;
-  const currencyCode = () => state.summary?.settings?.currency || 'GBP';
+  const currencyCode = () => state.summary?.settings?.currency || state.settings?.currency || 'GBP';
   const currency = value => window.MateMoney.formatMoney(value, currencyCode());
+  const currencyOptions = () => {
+    const list = typeof Intl.supportedValuesOf === 'function'
+      ? Intl.supportedValuesOf('currency')
+      : ['GBP','EUR','USD','CAD','AUD','NZD','CHF','JPY','SEK','NOK','DKK','PLN','CZK','HUF','RON','BGN','TRY','INR','BRL','ZAR'];
+    return list.slice().sort().map(code => `<option value="${esc(code)}" ${code===currencyCode()?'selected':''}>${esc(code)}</option>`).join('');
+  };
   const date = (iso, options = {}) => iso ? new Date(iso).toLocaleString('en-GB', {timeZone:state.summary?.settings?.timezone || 'Europe/London', ...options}) : '—';
   const day = iso => date(iso,{day:'numeric',month:'short',year:'numeric'});
   const time = iso => date(iso,{hour:'2-digit',minute:'2-digit'});
@@ -169,6 +180,20 @@
     clearInterval(pollTimer); clearInterval(freshTimer);
     pollTimer=setInterval(()=>{if(document.visibilityState==='visible') refresh();},60000);
     freshTimer=setInterval(()=>{if(document.visibilityState==='visible') renderFreshness();},15000);
+    loadSettings();
+  }
+  // Preferences live in the installation's config.json so every browser agrees.
+  async function loadSettings() {
+    const settings = await window.MateSettings.load();
+    if (!settings) return;
+    state.settings = settings;
+    if (settings.units) state.units = settings.units;
+    const browser = window.MateLanguages.fromBrowser(navigator.languages || [navigator.language]);
+    await window.MateI18n.setLanguage(settings.language || browser || 'en');
+    relabelTitles();
+    if (window.TeslaAppearance) window.TeslaAppearance.hydrate(settings.appearance);
+    renderNavigation();
+    if (state.view) set('screen-title', titles[state.view] || titles.now);
   }
   async function boot() {
     try { const response=await fetch('/api/session',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(10000)});if(!response.ok)throw new Error('Session unavailable');const data=await response.json();if(data.authenticated)unlock();else lock(); }
@@ -185,14 +210,14 @@
   });
 
   function renderNavigation() {
-    const s=state.summary, t=s?.telemetry;
+    const s=state.summary, tm=s?.telemetry;
     const menu=[
-      ['now','car','Vehicle',t?`${temp(t.insideC)} inside · ${temp(t.outsideC)} outside`:'Climate & tyre pressure'],
-      ['activity','activity','Activity','Your drives & charging, together'],
-      ['drives','route','Drives','Routes, distance & journey history'],
-      ['charges','bolt','Charging',s?.charging?.active?`${n(s.charging.powerKw)} kW · Charging`:'Sessions & charging curves'],
-      ['stats','chart','Energy','Usage & battery estimates'],
-      ['location','pin','Location',s?.location?place(s.location.name,s.location.address):'Last recorded position']
+      ['now','car',t('nav.vehicle','Vehicle'),tm?`${temp(tm.insideC)} ${t('nav.inside','inside')} · ${temp(tm.outsideC)} ${t('nav.outside','outside')}`:t('nav.climate','Climate & tyre pressure')],
+      ['activity','activity',t('nav.activity','Activity'),t('nav.activitySub','Your drives & charging, together')],
+      ['drives','route',t('nav.drives','Drives'),t('nav.drivesSub','Routes, distance & journey history')],
+      ['charges','bolt',t('nav.charges','Charging'),s?.charging?.active?`${n(s.charging.powerKw)} kW · ${t('nav.charging','Charging')}`:t('nav.chargesSub','Sessions & charging curves')],
+      ['stats','chart',t('nav.energy','Energy'),t('nav.energySub','Usage & battery estimates')],
+      ['location','pin',t('nav.location','Location'),s?.location?place(s.location.name,s.location.address):t('nav.locationSub','Last recorded position')]
     ];
     const item=([key,symbol,title,subtitle],home=false)=>`<button class="menu-row" ${key==='location'?'data-sheet="location"':key==='now'&&home?'data-sheet="vehicle"':`data-view="${key}"`} ${state.view===key&&!home?'aria-current="page"':''}>${icon(symbol)}<span class="menu-copy"><span class="menu-title">${title}</span><span class="menu-subtitle">${esc(subtitle)}</span></span>${icon('arrow','chevron')}</button>`;
     // Preserve focus when a background poll updates the menu.
@@ -356,7 +381,9 @@
   }
   function closeSheet() { if(history.state?.sheet)history.back();else{destroySheet();sheetSource?.focus();} }
   function showSettings() {
-    openSheet('Preferences',`${window.TeslaAppearance.settingsHTML()}<div class="setting-row"><label for="distance-units">Distance & speed</label><select id="distance-units"><option value="mi" ${units()==='mi'?'selected':''}>Miles · mph</option><option value="km" ${units()==='km'?'selected':''}>Kilometres · km/h</option></select></div><div class="setting-row"><span>Currency</span><span>${esc(currencyCode())}</span></div><p class="settings-note">Currency follows this installation. Prices are not converted.</p><p class="settings-note">Saved on this device. Temperatures and tyre pressure follow your TeslaMate settings.</p><button class="secondary" data-action="retry">${icon('refresh')} &nbsp; Refresh all readings</button><button class="secondary" data-action="install" id="install-button" ${installPrompt?'':'hidden'}>Install Mate4Mobile</button><p class="settings-note">Mate4Mobile displays recorded data without waking your car. Vehicle controls remain in the Tesla app.</p><button class="secondary" data-action="logout">${icon('lock')} &nbsp; Lock this device</button><p class="fine" style="margin-top:24px">Mate4Mobile 0.0.1-beta · Independent companion<br>Vehicle imagery © Tesla. Not affiliated with Tesla.</p><p class="fine">This project is an unofficial community tool and is not affiliated with, endorsed by, or supported by the official TeslaMate project.</p>`);
+    const language=window.MateI18n.lang;
+    const languageOptions=window.MateLanguages.LANGUAGES.map(item=>`<option value="${esc(item.code)}" ${item.code===language?'selected':''}>${esc(item.name)}</option>`).join('');
+    openSheet(t('settings.title','Preferences'),`${window.TeslaAppearance.settingsHTML()}<div class="setting-row"><label for="language-select">${t('settings.language','Language')}</label><select id="language-select">${languageOptions}</select></div><div class="setting-row"><label for="distance-units">${t('settings.units','Distance & speed')}</label><select id="distance-units"><option value="mi" ${units()==='mi'?'selected':''}>${t('settings.miles','Miles · mph')}</option><option value="km" ${units()==='km'?'selected':''}>${t('settings.km','Kilometres · km/h')}</option></select></div><div class="setting-row"><label for="currency-select">${t('settings.currency','Currency')}</label><select id="currency-select">${currencyOptions()}</select></div><p class="settings-note">${t('settings.savedNote','Saved for this installation. Every browser you sign in from shows the same vehicle, language, currency and distance preferences.')}</p><p class="settings-note">${t('settings.currencyNote','Currency formats recorded costs; prices are not converted. Temperatures and tyre pressure follow your TeslaMate settings.')}</p><button class="secondary" data-action="retry">${icon('refresh')} &nbsp; ${t('settings.refresh','Refresh all readings')}</button><button class="secondary" data-action="install" id="install-button" ${installPrompt?'':'hidden'}>${t('settings.install','Install Mate4Mobile')}</button><p class="settings-note">${t('settings.privateNote','Mate4Mobile displays recorded data without waking your car. Vehicle controls remain in the Tesla app.')}</p><button class="secondary" data-action="logout">${icon('lock')} &nbsp; ${t('settings.logout','Lock this device')}</button><p class="fine" style="margin-top:24px">Mate4Mobile 0.0.2-beta · ${t('settings.about','Independent companion')}<br>${t('settings.imagery','Vehicle imagery © Tesla. Not affiliated with Tesla.')}</p><p class="fine">${t('settings.unofficial','This project is an unofficial community tool and is not affiliated with, endorsed by, or supported by the official TeslaMate project.')}</p>`);
     window.TeslaAppearance.mount();
   }
   function showVehicle() {
@@ -441,8 +468,39 @@
       catch {button.disabled=false;toast('Connect to TeslaMate to lock this device securely.');}
     }
   });
-  document.addEventListener('change',event=>{
-    if(event.target.id==='distance-units'){state.units=event.target.value;save('tm_units',state.units);renderSummary();renderTotals();renderCharging();renderStats();renderHealth();renderList('drives');renderList('charges');toast(`Distances shown in ${units()==='mi'?'miles':'kilometres'}`);}
+  document.addEventListener('change',async event=>{
+    const id=event.target.id;
+    if(id==='language-select'){
+      const next=event.target.value, previous=window.MateI18n.lang;
+      const change={language:next};
+      // Choosing a language suggests its usual currency, unless this
+      // installation already uses a different one deliberately.
+      if(currencyCode()===window.MateLanguages.defaultCurrencyFor(previous)) change.currency=window.MateLanguages.defaultCurrencyFor(next);
+      try {
+        const saved=await window.MateSettings.save(change);
+        state.settings=saved;
+        if(state.summary)state.summary.settings.currency=saved.currency;
+        await window.MateI18n.setLanguage(next);
+        relabelTitles(); renderNavigation(); showView(state.view,false,false);
+        toast(t('settings.languageSet','Language set to {language}').replace('{language}',window.MateLanguages.byCode(next).name));
+      } catch(error){
+        toast(error.message); event.target.value=previous;
+      }
+      return;
+    }
+    if(id==='distance-units'||id==='currency-select'){
+      const change=id==='distance-units'?{units:event.target.value}:{currency:event.target.value};
+      try {
+        const saved=await window.MateSettings.save(change);
+        state.settings=saved; state.units=saved.units||null;
+        if(state.summary){state.summary.settings.units=units();state.summary.settings.currency=saved.currency;}
+        renderSummary();renderTotals();renderCharging();renderStats();renderHealth();renderList('drives');renderList('charges');
+        toast(id==='distance-units'?`Distances shown in ${units()==='mi'?'miles':'kilometres'}`:`Prices shown in ${saved.currency}`);
+      } catch(error){
+        toast(error.message);
+        event.target.value=id==='distance-units'?units():currencyCode();
+      }
+    }
   });
   $('refresh').addEventListener('click',()=>refresh(true));
   $('back').addEventListener('click',()=>showView('now'));

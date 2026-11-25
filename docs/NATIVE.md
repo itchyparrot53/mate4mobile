@@ -7,12 +7,14 @@ For an existing Linux/LXC TeslaMate deployment without Docker. Use Node 22+ (Nod
 2. Provision the restricted reader with `deploy/reader.sql`, using `psql` as the existing database owner. The script prompts for a reader password after creating the role. It deliberately refuses an existing role.
 3. Copy `.env.example` to `.env`. Set the actual restricted connection values, `APP_PASS`, `APP_SECRET`, `TZ` and `CURRENCY`. Generate secrets with `openssl rand -hex 32`. Add `HOST=127.0.0.1`, `PORT=8099` and keep `COOKIE_SECURE=1`. Docker-only variables can be omitted.
 4. Run `node --env-file=.env scripts/doctor.cjs` and resolve failures before starting the service.
+5. Create the preferences directory owned by the service account: `sudo install -d -m 750 -o mate4mobile -g mate4mobile /opt/mate4mobile/data`. The dashboard writes `data/config.json` here (or at `CONFIG_PATH` when set); without it, Preferences still apply per visit but cannot persist.
 
 Example service installation after preparing those files:
 
 ```bash
 sudo useradd --system --home /opt/mate4mobile --shell /usr/sbin/nologin mate4mobile
 sudo install -d -m 750 -o root -g mate4mobile /opt/mate4mobile
+sudo install -d -m 750 -o mate4mobile -g mate4mobile /opt/mate4mobile/data
 sudo cp package.json package-lock.json /opt/mate4mobile/
 sudo cp -R src public node_modules scripts /opt/mate4mobile/
 sudo install -m 640 -o root -g mate4mobile .env /opt/mate4mobile/.env

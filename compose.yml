@@ -13,8 +13,12 @@ services:
       HOST: 0.0.0.0
       PORT: 8099
       COOKIE_SECURE: ${COOKIE_SECURE:-1}
+      CONFIG_PATH: /data/config.json
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-8099}:8099"
+    volumes:
+      # Preferences saved in the app (vehicle, language, currency, units).
+      - mate4mobile-data:/data
     networks: [teslamate]
     read_only: true
     tmpfs: [/tmp]
@@ -29,3 +33,5 @@ networks:
   teslamate:
     external: true
     name: ${TESLAMATE_NETWORK:?Set TESLAMATE_NETWORK in .env}
+volumes:
+  mate4mobile-data:

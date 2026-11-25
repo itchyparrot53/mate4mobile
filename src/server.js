@@ -7,8 +7,9 @@ const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 const { Pool, types } = require('pg');
-const { getCurrencyCode } = require('../public/money');
-const CURRENCY = getCurrencyCode(process.env.CURRENCY);
+const { SettingsStore, SettingsError, configPath } = require('./settings');
+const { LANGUAGES } = require('../public/languages');
+const settings = new SettingsStore({ file: configPath() }).loadSync();
 const { thinPoints, cleanRoute, averagePower } = require('./lib');
 const { parseCursor, getActivity } = require('./activity');
 const {sampleTelemetry,getBatterySeries,getChargingStats}=require('./insights');
@@ -278,11 +279,12 @@ async function getSummary() {
       exteriorColor: car.exterior_color
     },
     settings: {
-      units: car.unit_of_length || 'km',
+      units: settings.units || car.unit_of_length || 'km',
       temperature: car.unit_of_temperature || 'C',
       preferredRange: preferred,
       timezone: process.env.TZ || 'Europe/London',
-      currency: CURRENCY
+      currency: settings.currency,
+      language: settings.language
     },
     status: {
       state: status,
@@ -769,7 +771,7 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     pathname = url.pathname;
     if (!['GET', 'HEAD', 'POST'].includes(req.method)) return json(res, 405, { error: 'method not allowed' });
-    if (pathname.startsWith('/api/') && !['/api/login','/api/logout'].includes(pathname) && req.method !== 'GET') return json(res, 405, { error: 'method not allowed' });
+    if (pathname.startsWith('/api/') && !['/api/login','/api/logout','/api/settings'].includes(pathname) && req.method !== 'GET') return json(res, 405, { error: 'method not allowed' });
     if (['/api/login','/api/logout'].includes(pathname) && req.method !== 'POST') return json(res, 405, { error: 'method not allowed' });
     if (req.method === 'POST' && req.headers.origin) {
       let sameOrigin = false;
@@ -778,7 +780,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === '/healthz') {
       await pool.query('select 1');
-      return json(res, 200, { ok: true, version: '0.0.1-beta', ts: new Date().toISOString() });
+      return json(res, 200, { ok: true, version: '0.0.2-beta', ts: new Date().toISOString() });
     }
 
     if (pathname === '/api/login' && req.method === 'POST') {
@@ -815,6 +817,21 @@ const server = http.createServer(async (req, res) => {
       }
       if (pathname === '/api/session') {
         return json(res, 200, { authenticated: authed(req) });
+      }
+      if (pathname === '/api/settings') {
+        if (req.method === 'GET') return json(res, 200, { settings: settings.public(), languages: LANGUAGES });
+        let body;
+        try {
+          body = JSON.parse(await readBody(req, 8192));
+        } catch {
+          return json(res, 400, { error: 'bad request' });
+        }
+        try {
+          return json(res, 200, { settings: await settings.update(body), languages: LANGUAGES });
+        } catch (err) {
+          if (err instanceof SettingsError) return json(res, err.status, { error: err.message });
+          throw err;
+        }
       }
       if (pathname === '/api/health') {
         return json(res, 200, await getBatteryHealth());

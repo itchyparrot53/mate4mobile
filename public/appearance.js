@@ -27,9 +27,10 @@
   if (typeof document === 'undefined') return api;
 
   const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const t = (key, english, params) => root.MateI18n ? root.MateI18n.t(key, english, params) : english;
   let selection; try { selection = parse(localStorage.getItem(KEY)); } catch { selection = resolve(DEFAULT); }
   let committed = selection, sequence = 0, loading = false;
-  let status = 'Saved on this device.';
+  let status = t('appearance.saved', 'Saved for this installation.');
   function imageMarkup() {
     const {model, paint} = details(committed);
     return `<div class="car-art appearance-preview" style="--car-width:${model.crop.width}%;--car-left:${model.crop.left}%;--car-top:${model.crop.top}%"><img data-vehicle-image src="${esc(paint.src)}" alt="${esc(paint.label+' '+model.label)}" width="1440" height="810"></div>`;
@@ -39,7 +40,7 @@
     return model.paints.map(paint => `<button class="paint-swatch" type="button" data-vehicle-paint="${esc(paint.code)}" aria-label="${esc(paint.label)}" aria-pressed="${paint.code===selection.paint}" title="${esc(paint.label)}"><span style="--paint:${esc(paint.hex)}"></span></button>`).join('');
   }
   function settingsHTML() {
-    return `<section class="appearance-settings" aria-labelledby="appearance-heading"><h3 id="appearance-heading">Vehicle appearance</h3>${imageMarkup()}<div class="setting-row"><label for="vehicle-model">Model & generation</label><select id="vehicle-model">${models.map(model=>`<option value="${esc(model.id)}" ${model.id===selection.model?'selected':''}>${esc(model.model+' · '+model.generation.split(' · ').pop())}</option>`).join('')}</select><span id="vehicle-generation" class="fine">${esc(details(selection).model.label)}</span></div><div class="paint-heading"><span id="paint-heading">Paint</span><span id="paint-name">${esc(details(selection).paint.label)}</span></div><div id="paint-swatches" class="paint-swatches" role="group" aria-labelledby="paint-heading">${swatches()}</div><p id="appearance-status" class="fine" role="status">${esc(status)}</p><p class="fine appearance-note">Choose the look shown in your dashboard. Year ranges are a guide; designs vary by market. Your recorded vehicle data stays the same.</p><button class="text-button" data-appearance-reset>Reset appearance</button></section>`;
+    return `<section class="appearance-settings" aria-labelledby="appearance-heading"><h3 id="appearance-heading">${t('appearance.heading','Vehicle appearance')}</h3>${imageMarkup()}<div class="setting-row"><label for="vehicle-model">${t('appearance.model','Model & generation')}</label><select id="vehicle-model">${models.map(model=>`<option value="${esc(model.id)}" ${model.id===selection.model?'selected':''}>${esc(model.model+' · '+model.generation.split(' · ').pop())}</option>`).join('')}</select><span id="vehicle-generation" class="fine">${esc(details(selection).model.label)}</span></div><div class="paint-heading"><span id="paint-heading">${t('appearance.paint','Paint')}</span><span id="paint-name">${esc(details(selection).paint.label)}</span></div><div id="paint-swatches" class="paint-swatches" role="group" aria-labelledby="paint-heading">${swatches()}</div><p id="appearance-status" class="fine" role="status">${esc(status)}</p><p class="fine appearance-note">${t('appearance.note','Choose the look shown in your dashboard. Year ranges are a guide; designs vary by market. Your recorded vehicle data stays the same.')}</p><button class="text-button" data-appearance-reset>${t('appearance.reset','Reset appearance')}</button></section>`;
   }
   function mount(rebuild=false) {
     const select = document.getElementById('vehicle-model');
@@ -77,24 +78,29 @@
   async function choose(value, persist=true) {
     const ticket = ++sequence, previous = committed;
     const rebuild = selection.model !== value.model;
-    selection = resolve(value); loading = true; status = 'Loading preview…'; mount(rebuild);
+    selection = resolve(value); loading = true; status = t('appearance.loading','Loading preview…'); mount(rebuild);
     document.querySelectorAll('.car-art').forEach(el=>el.classList.add('vehicle-loading'));
     try {
       await preload(details(selection).paint.src);
       if(ticket!==sequence) return;
       committed = selection; applyImages(committed);
-      status = 'Saved on this device.';
+      status = t('appearance.saved','Saved for this installation.');
       if(persist) {
-        try {localStorage.setItem(KEY,JSON.stringify(committed));}
-        catch {status = 'Applied for this visit. Device storage is unavailable.';}
+        let deviceSaved = false;
+        try {localStorage.setItem(KEY,JSON.stringify(committed));deviceSaved=true;}
+        catch { /* the server copy is the durable one */ }
+        if(root.MateSettings) {
+          try { await root.MateSettings.save({appearance: committed}); }
+          catch { status = deviceSaved ? t('appearance.savedDevice','Saved on this device only. The server could not store it.') : t('appearance.applied','Applied for this visit. Storage is unavailable.'); }
+        }
       }
     } catch {
       if(ticket!==sequence) return;
       selection = previous;
-      status = 'Image unavailable. Reconnect and try again.';
+      status = t('appearance.unavailable','Image unavailable. Reconnect and try again.');
       if(!persist) {
         // Do not silently show a different model when a saved image is unavailable offline.
-        document.querySelectorAll('[data-vehicle-image]').forEach(img=>{img.classList.add('image-unavailable');img.alt='Saved vehicle image unavailable';});
+        document.querySelectorAll('[data-vehicle-image]').forEach(img=>{img.classList.add('image-unavailable');img.alt=t('appearance.imageUnavailable','Saved vehicle image unavailable');});
       }
     } finally {
       if(ticket===sequence) {
@@ -102,6 +108,16 @@
         document.querySelectorAll('.car-art').forEach(el=>el.classList.remove('vehicle-loading'));
       }
     }
+  }
+  // Adopt the installation's stored choice (config.json) once it arrives.
+  function hydrate(value) {
+    if (!value) return;
+    const next = resolve(value);
+    const changed = next.model !== committed.model || next.paint !== committed.paint;
+    selection = next; committed = next;
+    status = t('appearance.saved','Saved for this installation.');
+    if (changed) applyImages(next);
+    mount();
   }
   document.addEventListener('change',event=>{
     if(event.target.id==='vehicle-model') choose(changeModel(selection,event.target.value));
@@ -114,5 +130,5 @@
   // Retry a saved image after reconnecting, without changing the saved choice.
   window.addEventListener('online',()=>choose(committed,false));
   choose(selection,false);
-  return {...api,settingsHTML,mount};
+  return {...api,settingsHTML,mount,hydrate};
 });

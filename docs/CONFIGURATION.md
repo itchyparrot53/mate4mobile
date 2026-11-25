@@ -15,7 +15,8 @@ Compose reads a private `.env` in the repository root. Native Node users load th
 | `APP_SECRET` | required, 32+ characters | Persistent signing key; rotating it invalidates all current sessions. |
 | `CAR_ID` | first car by ID | Optional positive TeslaMate car ID. One car is selected per instance. |
 | `TZ` | `Europe/London` | IANA timezone for calendar-day grouping. |
-| `CURRENCY` | `GBP` | Display currency for costs and tariffs, e.g. GBP, EUR or USD. Validated at startup; no currency conversion. |
+| `CURRENCY` | `GBP` | Default display currency for costs and tariffs, e.g. GBP, EUR or USD. Validated at startup; no currency conversion. A currency chosen in Preferences overrides it. |
+| `CONFIG_PATH` | `./data/config.json` | Where Preferences are stored. Compose sets `/data/config.json` on a named volume. |
 | `HOST` | `127.0.0.1` | Native listener. Compose overrides to `0.0.0.0` **inside** its container. |
 | `PORT` | `8099` | Native/internal HTTP port. |
 | `BIND_ADDRESS` | `127.0.0.1` | Compose host bind address. Keep private; host proxy recommended. |
@@ -27,7 +28,44 @@ Compose reads a private `.env` in the repository root. Native Node users load th
 
 Use a dedicated hostname for each private instance. Session cookies and service workers are scoped to `/`. The `tm_` preference/cookie names are retained for compatibility with early personal deployments.
 
-Distance units and vehicle appearance are browser preferences. Temperature and tyre-pressure units follow TeslaMate. The display currency must match the numbers recorded in your database; changing it only changes formatting.
+Temperature and tyre-pressure units follow TeslaMate. Vehicle appearance, language, display currency and distance units are installation preferences: they are stored on the server so a phone, tablet and desktop show the same dashboard. See [Preferences stored on the server](#preferences-stored-on-the-server).
+
+
+## Preferences stored on the server
+
+The app writes one small JSON file containing the choices made in Preferences:
+
+```json
+{
+  "version": 1,
+  "appearance": { "model": "m3-refresh", "paint": "PBSB" },
+  "language": "de",
+  "currency": "EUR",
+  "units": "km"
+}
+```
+
+| Field | Effect | Clear it by |
+| --- | --- | --- |
+| `appearance.model` | Tesla model and generation artwork shown on the dashboard. | Choosing a model again, or deleting the field. |
+| `appearance.paint` | Paint colour shown in the artwork. | Choosing a colour again. |
+| `language` | Interface language (`en`, `de`, `fr`, `es`, `it`, `nl`, `pt`, `pl`, `sv`, `da`, `nb`, `fi`). Unset means the browser language, then English. | Deleting the field. |
+| `currency` | Display currency. Unset means `CURRENCY`. | Deleting the field. |
+| `units` | `km` or `mi`. Unset means the TeslaMate car setting. | Deleting the field. |
+
+**Where it lives.** Compose sets `CONFIG_PATH=/data/config.json` and mounts the named volume `mate4mobile-data` at `/data`. Native installs default to `data/config.json` beside `src/`. The directory is created on the first save and the file is replaced atomically, so a crash cannot leave a half-written file.
+
+**Precedence.** Stored values win over `CURRENCY` and the TeslaMate unit setting. A language choice suggests its usual currency (German suggests EUR, Polish PLN, Swedish SEK and so on) but never converts recorded costs: changing currency only changes formatting, exactly as `CURRENCY` does.
+
+**When it cannot be written.** A read-only container without the volume, or a native install without permission on the data directory, still runs: Preferences apply for the current visit and a message says the server could not store them. Nothing else in the app depends on the file.
+
+**Backup and reset.** Include the volume or `data/config.json` in your backup if you want to keep preferences. Delete the file, or remove individual fields, to return to deployment defaults; the app recreates it on the next save. To back up a Compose install:
+
+```bash
+docker run --rm -v mate4mobile-data:/data -v "$PWD":/backup alpine tar czf /backup/mate4mobile-preferences.tgz -C /data .
+```
+
+**Not in this file.** Passwords, database credentials and signing keys stay in `.env`. The app never writes TeslaMate data, and this file is the only thing it creates.
 
 
 ## Currency
@@ -67,7 +105,7 @@ docker compose -p mate4mobile run --rm --no-deps app node scripts/doctor.cjs
 docker compose -p mate4mobile up -d --no-deps --force-recreate --wait app
 ```
 
-A plain container restart does not reload `.env`. For native systemd installations, edit the environment file and restart `mate4mobile`. Refresh the dashboard afterwards; Preferences shows the configured currency.
+A plain container restart does not reload `.env`. For native systemd installations, edit the environment file and restart `mate4mobile`. Refresh the dashboard afterwards; Preferences shows the currency in use and can override it without touching `.env`.
 
 The setting applies to activity, charging totals, spend charts, location breakdowns, session details and energy summaries. Dollar currencies use distinct labels where needed (for example US$ and CA$). Totals respect the currency’s decimal places; tariffs retain fractional cents, with GBP rates shown in pence.
 

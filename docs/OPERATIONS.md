@@ -22,6 +22,8 @@ The latter runs from a native Node host able to reach the app on `BASE` (default
 
 ## Upgrade with a rollback point
 
+This release adds server-side Preferences in a `config.json` on the `mate4mobile-data` volume. Pulling the reviewed Compose file adds the volume automatically. If you keep your own Compose file, add the `CONFIG_PATH: /data/config.json` environment entry and the `mate4mobile-data:/data` volume, or Preferences will apply for one visit instead of persisting.
+
 Version 2.4.1 moves backend files to `src/` and the Dockerfile to `deploy/`. The updated Compose file handles these paths automatically. Native installations must also update their service entry point; see [native upgrade notes](NATIVE.md).
 
 Keep the current Git revision and image before pulling a reviewed release. The repository must be clean; preserve local configuration and any custom artwork separately.
@@ -48,7 +50,7 @@ Restore the matching saved source revision as well before a later build. Keep `.
 
 ## Backups
 
-Mate4Mobile has no separate telemetry database or persistent app volume. Back up your existing TeslaMate database through its normal process, plus Mate4Mobile’s private `.env`, proxy configuration and any local artwork. Store these privately. The signing secret preserves sessions across restarts.
+Mate4Mobile has no separate telemetry database, but it does keep one small file: the Preferences chosen in the dashboard (`config.json` on the `mate4mobile-data` volume, or `data/config.json` for native installs). Back up that file if you want to keep vehicle appearance, language, currency and units, along with your existing TeslaMate database, Mate4Mobile’s private `.env`, proxy configuration and any local artwork. Store these privately. The signing secret preserves sessions across restarts.
 
 ## Credentials and sessions
 

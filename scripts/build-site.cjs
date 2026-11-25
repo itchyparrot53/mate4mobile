@@ -28,7 +28,7 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'dist/site');
  // The demo is an isolated build artifact. Runtime source has no demo bypass.
  async function rewrite(dir){for(const entry of await fs.readdir(dir,{withFileTypes:true})){const file=path.join(dir,entry.name);if(entry.isDirectory()){if(entry.name!=='vendor')await rewrite(file);continue;}if(!/\.(html|js|css|webmanifest)$/.test(file)||entry.name==='sw.js')continue;
   let text=await fs.readFile(file,'utf8');
-  text=text.replace(/(["'`])\/(?=(?:api|assets|vendor)\/|[a-z0-9-]+\.(?:js|css|png|svg|ico|webmanifest))/g,'$1./');
+  text=text.replace(/(["'`])\/(?=(?:api|assets|vendor|locales)\/|[a-z0-9-]+\.(?:js|css|png|svg|ico|webmanifest))/g,'$1./');
   if(entry.name==='index.html')text=text.replace('<script src="./vehicle-catalog.js"','<script src="./demo-data.js"></script>\n  <script src="./vehicle-catalog.js"').replace('Preview · Sample data','Demo · Invented data · No car connected').replace('placeholder="Enter your passphrase"','placeholder="Demo: use any passphrase"').replace('<title>Mate4Mobile</title>','<title>Mate4Mobile · Interactive demo</title>').replace(/<link rel="manifest"[^>]+>/,'');
   if(entry.name==='app.js')text=text.replace("if('serviceWorker'in navigator &&", "if(false && 'serviceWorker'in navigator &&").replace('tm_units','m4m_demo_units').replace('data-action="install"','data-action="install" disabled');
   if(entry.name==='appearance.js')text=text.replace("'tm_appearance'","'m4m_demo_appearance'");

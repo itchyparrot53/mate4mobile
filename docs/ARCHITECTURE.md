@@ -18,7 +18,7 @@ brand/               Original vector masters, exports, tokens and usage guide
 dist/site/           Generated Pages artifact (ignored by Git)
 ```
 
-Production static files are served only from `public/`. API endpoints use parameterized PostgreSQL queries and read-only connections with bounded query timeouts. The app has no writable persistent volume. Authentication depends on the configured passphrase/signing secret; it is separate from TeslaMate’s own authentication.
+Production static files are served only from `public/`. API endpoints use parameterized PostgreSQL queries and read-only connections with bounded query timeouts. The only writable location is `config.json` (`CONFIG_PATH`: `/data/config.json` in Compose, `data/config.json` for native installs), which stores the vehicle appearance, language, currency and distance units chosen in Preferences; it never contains TeslaMate readings. No TeslaMate data is written. Authentication depends on the configured passphrase/signing secret; it is separate from TeslaMate’s own authentication.
 
 Browser preferences use local storage. Data stays in the existing database. Opening a session detail loads Leaflet locally and requests OSM tiles for the route area. Charts are native SVG with keyboard/touch inspection. The service worker precaches an explicit shell allowlist and fetches private APIs through the network only.
 

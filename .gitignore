@@ -16,3 +16,4 @@ Thumbs.db
 coverage/
 private/
 .setup.lock/
+data/

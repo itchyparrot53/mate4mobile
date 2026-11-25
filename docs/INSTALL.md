@@ -95,6 +95,8 @@ docker compose -p mate4mobile up -d --wait --wait-timeout 90 app
 
 The startup command reads `.env` through Compose. `npm start` alone does not load it.
 
+Compose also creates the `mate4mobile-data` volume and mounts it at `/data`, where the app stores the Preferences you set in the dashboard (`config.json`). It survives restarts and upgrades; see [CONFIGURATION.md](CONFIGURATION.md#preferences-stored-on-the-server) for precedence, backup and reset.
+
 ## Recovering a partial setup
 
 Setup deliberately keeps `.env` if a later step fails. Do not rerun it blindly or change generated passwords independently.
