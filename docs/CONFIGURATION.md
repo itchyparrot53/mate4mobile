@@ -60,6 +60,8 @@ The app writes one small JSON file containing the choices made in Preferences:
 
 **When it cannot be written.** A read-only container without the volume, or a native install without permission on the data directory, still runs: Preferences apply for the current visit and a message says the server could not store them. Nothing else in the app depends on the file.
 
+For native systemd installs, `ProtectSystem=strict` makes the whole filesystem read-only for the service. The supplied unit therefore lists `ReadWritePaths=/opt/mate4mobile/data`; if you use your own unit, add the equivalent line or Preferences will report that they could not be saved.
+
 **Backup and reset.** Include the volume or `data/config.json` in your backup if you want to keep preferences. Delete the file, or remove individual fields, to return to deployment defaults; the app recreates it on the next save. To back up a Compose install:
 
 ```bash
