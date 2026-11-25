@@ -30,11 +30,13 @@ English is the source language and stays in the markup and scripts, so a missing
 ## Rules
 
 - Keep every key. A catalogue must have exactly the same keys as `en.json`; a missing or extra key fails the test suite.
-- Keep placeholders (`{language}`, `{version}`, `{kwh}`, `{time}`, `{ago}`) exactly as written, including braces and spelling.
+- Keep placeholders (`{language}`, `{version}`, `{kwh}`, `{time}`, `{ago}`, `{n}`) exactly as written, including braces and spelling.
 - Keep HTML such as `<br>` where the English has it.
 - Do not translate Mate4Mobile, TeslaMate, Tesla, kW, kWh, mph, km/h or PWA.
 - Keep button and menu labels short. Longer explanation text can run to two or three lines.
 - Use one register consistently per language: `du` (de), `vous` (fr), `tú` (es), `tu` (it), `je` (nl), `você` (pt), `ty` (pl), `du` (sv, da, nb), `sinä` (fi).
+
+Numbers, dates and currency amounts use the active language automatically, so German shows `1.234,50 €` and French shows `1 234,50 €`. You do not add separators to code; translate the words around them.
 
 ## Adding or correcting a translation
 

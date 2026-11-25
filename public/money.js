@@ -7,6 +7,11 @@
   'use strict';
   const supported = typeof Intl.supportedValuesOf === 'function'
     ? new Set(Intl.supportedValuesOf('currency')) : null;
+  // Formatting follows the interface language; English stays the default.
+  const activeLocale = () => {
+    const i18n = typeof globalThis !== 'undefined' ? globalThis.MateI18n : null;
+    return (i18n && i18n.locale) || 'en-GB';
+  };
 
   function getCurrencyCode(value = 'GBP') {
     const code = String(value || 'GBP').trim().toUpperCase();
@@ -22,14 +27,14 @@
     // Tariffs may contain fractions of a cent; totals use the currency's own
     // minor units (e.g. zero decimals for JPY, three for KWD).
     if (rate) options.maximumFractionDigits = 4;
-    return new Intl.NumberFormat('en-GB', options).format(Number(value));
+    return new Intl.NumberFormat(activeLocale(), options).format(Number(value));
   }
 
   function formatTariff(tariff, code = 'GBP') {
     if (tariff.rate == null) return 'Rate not recorded';
     code = getCurrencyCode(code);
     const rate = code === 'GBP'
-      ? new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 }).format(tariff.rate * 100) + 'p'
+      ? new Intl.NumberFormat(activeLocale(), { maximumFractionDigits: 2 }).format(tariff.rate * 100) + 'p'
       : formatMoney(tariff.rate, code, true);
     const unit = tariff.billing === 'per_minute' ? '/min' : '/kWh';
     return rate + unit + (tariff.fee == null ? '' : ' + ' + formatMoney(tariff.fee, code) + ' per session');
