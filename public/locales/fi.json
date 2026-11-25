@@ -321,5 +321,8 @@
   "explore.drivesLabel": "ajoa",
   "explore.drives": "Ajot",
   "explore.noRhythm": "Ei vielä ajohistoriaa tälle vuodelle",
-  "explore.noRhythmBody": "Kalenteri täyttyy sitä mukaa kuin ajoja tallennetaan."
+  "explore.noRhythmBody": "Kalenteri täyttyy sitä mukaa kuin ajoja tallennetaan.",
+  "settings.suggested": "Ehdotetut",
+  "settings.allLanguages": "Kaikki kielet",
+  "settings.allCurrencies": "Kaikki valuutat"
 }

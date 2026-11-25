@@ -321,5 +321,8 @@
   "explore.drivesLabel": "jazdy",
   "explore.drives": "Jazdy",
   "explore.noRhythm": "Brak historii jazd dla tego roku",
-  "explore.noRhythmBody": "Kalendarz wypełnia się w miarę zapisywania jazd."
+  "explore.noRhythmBody": "Kalendarz wypełnia się w miarę zapisywania jazd.",
+  "settings.suggested": "Sugerowane",
+  "settings.allLanguages": "Wszystkie języki",
+  "settings.allCurrencies": "Wszystkie waluty"
 }

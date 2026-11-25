@@ -321,5 +321,8 @@
   "explore.drivesLabel": "körningar",
   "explore.drives": "Körningar",
   "explore.noRhythm": "Ingen körhistorik för det här året än",
-  "explore.noRhythmBody": "En kalender fylls i allteftersom körningar registreras."
+  "explore.noRhythmBody": "En kalender fylls i allteftersom körningar registreras.",
+  "settings.suggested": "Föreslagna",
+  "settings.allLanguages": "Alla språk",
+  "settings.allCurrencies": "Alla valutor"
 }

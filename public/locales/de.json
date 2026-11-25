@@ -321,5 +321,8 @@
   "explore.drivesLabel": "Fahrten",
   "explore.drives": "Fahrten",
   "explore.noRhythm": "Noch keine Fahrhistorie für dieses Jahr",
-  "explore.noRhythmBody": "Der Kalender füllt sich, sobald Fahrten erfasst werden."
+  "explore.noRhythmBody": "Der Kalender füllt sich, sobald Fahrten erfasst werden.",
+  "settings.suggested": "Empfohlen",
+  "settings.allLanguages": "Alle Sprachen",
+  "settings.allCurrencies": "Alle Währungen"
 }

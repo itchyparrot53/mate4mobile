@@ -321,5 +321,8 @@
   "explore.drivesLabel": "tragitti",
   "explore.drives": "Tragitti",
   "explore.noRhythm": "Ancora nessuna cronologia di guida per quest’anno",
-  "explore.noRhythmBody": "Un calendario si riempie man mano che i tragitti vengono registrati."
+  "explore.noRhythmBody": "Un calendario si riempie man mano che i tragitti vengono registrati.",
+  "settings.suggested": "Suggerite",
+  "settings.allLanguages": "Tutte le lingue",
+  "settings.allCurrencies": "Tutte le valute"
 }

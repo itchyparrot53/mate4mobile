@@ -321,5 +321,8 @@
   "explore.drivesLabel": "ture",
   "explore.drives": "Ture",
   "explore.noRhythm": "Ingen kørehistorik for dette år endnu",
-  "explore.noRhythmBody": "En kalender fyldes ud, efterhånden som ture registreres."
+  "explore.noRhythmBody": "En kalender fyldes ud, efterhånden som ture registreres.",
+  "settings.suggested": "Foreslåede",
+  "settings.allLanguages": "Alle sprog",
+  "settings.allCurrencies": "Alle valutaer"
 }

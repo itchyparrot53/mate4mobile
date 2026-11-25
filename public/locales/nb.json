@@ -321,5 +321,8 @@
   "explore.drivesLabel": "kjøreturer",
   "explore.drives": "Kjøreturer",
   "explore.noRhythm": "Ingen kjørehistorikk for dette året ennå",
-  "explore.noRhythmBody": "En kalender fylles ut etter hvert som kjøreturer registreres."
+  "explore.noRhythmBody": "En kalender fylles ut etter hvert som kjøreturer registreres.",
+  "settings.suggested": "Foreslåtte",
+  "settings.allLanguages": "Alle språk",
+  "settings.allCurrencies": "Alle valutor"
 }

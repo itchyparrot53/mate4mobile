@@ -1,7 +1,7 @@
 'use strict';
 
 // The release installer stamps this value. Private API responses are NEVER cached.
-const CACHE = 'tm-mobile-m4m-0.0.4-beta-visuals';
+const CACHE = 'tm-mobile-m4m-0.0.4-beta-selectors';
 const SHELL = ['/', '/styles.css', '/app.js','/money.js', '/charts.js', '/vehicle-catalog.js', '/languages.js', '/settings.js', '/i18n.js', '/appearance.js', '/manifest.webmanifest', '/assets/model-3.png', '/assets/inter-latin.woff2', '/brand-mark.svg', '/brand-wordmark.svg', '/favicon.svg', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));

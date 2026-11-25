@@ -321,5 +321,8 @@
   "explore.drivesLabel": "trayectos",
   "explore.drives": "Trayectos",
   "explore.noRhythm": "Aún no hay historial de conducción para este año",
-  "explore.noRhythmBody": "Un calendario se va completando a medida que se registran trayectos."
+  "explore.noRhythmBody": "Un calendario se va completando a medida que se registran trayectos.",
+  "settings.suggested": "Sugeridas",
+  "settings.allLanguages": "Todos los idiomas",
+  "settings.allCurrencies": "Todas las monedas"
 }

@@ -321,5 +321,8 @@
   "explore.drivesLabel": "drives",
   "explore.drives": "Drives",
   "explore.noRhythm": "No driving history for this year yet",
-  "explore.noRhythmBody": "A calendar fills in as drives are recorded."
+  "explore.noRhythmBody": "A calendar fills in as drives are recorded.",
+  "settings.suggested": "Suggested",
+  "settings.allLanguages": "All languages",
+  "settings.allCurrencies": "All currencies"
 }

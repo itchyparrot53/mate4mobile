@@ -321,5 +321,8 @@
   "explore.drivesLabel": "ritten",
   "explore.drives": "Ritten",
   "explore.noRhythm": "Nog geen rijgeschiedenis voor dit jaar",
-  "explore.noRhythmBody": "Een kalender vult zich zodra ritten worden geregistreerd."
+  "explore.noRhythmBody": "Een kalender vult zich zodra ritten worden geregistreerd.",
+  "settings.suggested": "Voorgesteld",
+  "settings.allLanguages": "Alle talen",
+  "settings.allCurrencies": "Alle valuta"
 }

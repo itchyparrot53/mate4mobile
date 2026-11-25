@@ -44,11 +44,27 @@
   const temp = c => c == null ? '—' : `${n(state.summary?.settings?.temperature === 'F' ? c * 1.8 + 32 : c)}°${state.summary?.settings?.temperature === 'F' ? 'F' : 'C'}`;
   const currencyCode = () => state.summary?.settings?.currency || state.settings?.currency || 'GBP';
   const currency = value => window.MateMoney.formatMoney(value, currencyCode());
-  const currencyOptions = () => {
+  const optgroup = (label, options) => options ? `<optgroup label="${esc(label)}">${options}</optgroup>` : '';
+  const languageChoices = () => {
+    const current = window.MateI18n.lang;
+    const browser = window.MateLanguages.fromBrowser(navigator.languages || [navigator.language]);
+    const suggested = [...new Set([current, browser, 'en'].filter(Boolean))];
+    const option = item => `<option value="${esc(item.code)}" ${item.code === current ? 'selected' : ''}>${esc(item.name)}</option>`;
+    const top = suggested.map(code => window.MateLanguages.byCode(code)).filter(Boolean).map(option).join('');
+    const rest = window.MateLanguages.LANGUAGES.filter(item => !suggested.includes(item.code)).map(option).join('');
+    return optgroup(t('settings.suggested','Suggested'), top) + optgroup(t('settings.allLanguages','All languages'), rest);
+  };
+  const currencyChoices = () => {
     const list = typeof Intl.supportedValuesOf === 'function'
       ? Intl.supportedValuesOf('currency')
       : ['GBP','EUR','USD','CAD','AUD','NZD','CHF','JPY','SEK','NOK','DKK','PLN','CZK','HUF','RON','BGN','TRY','INR','BRL','ZAR'];
-    return list.slice().sort().map(code => `<option value="${esc(code)}" ${code===currencyCode()?'selected':''}>${esc(code)}</option>`).join('');
+    const available = new Set(list);
+    const current = currencyCode();
+    const languageDefault = window.MateLanguages.defaultCurrencyFor(window.MateI18n.lang);
+    const suggested = [...new Set([current, languageDefault, 'GBP', 'EUR', 'USD'])].filter(code => available.has(code) || code === current);
+    const option = code => `<option value="${esc(code)}" ${code === current ? 'selected' : ''}>${esc(code)}</option>`;
+    const rest = list.filter(code => !suggested.includes(code)).sort();
+    return optgroup(t('settings.suggested','Suggested'), suggested.map(option).join('')) + optgroup(t('settings.allCurrencies','All currencies'), rest.map(option).join(''));
   };
   const date = (iso, options = {}) => iso ? new Date(iso).toLocaleString(locale(), {timeZone:state.summary?.settings?.timezone || 'Europe/London', ...options}) : '—';
   const day = iso => date(iso,{day:'numeric',month:'short',year:'numeric'});
@@ -536,8 +552,8 @@
     const language=window.MateI18n.lang;
     const chemistry=state.settings?.batteryChemistry||state.summary?.settings?.batteryChemistry||'auto';
     const chemistryOption=(value,label)=>`<option value="${value}" ${chemistry===value?'selected':''}>${esc(label)}</option>`;
-    const languageOptions=window.MateLanguages.LANGUAGES.map(item=>`<option value="${esc(item.code)}" ${item.code===language?'selected':''}>${esc(item.name)}</option>`).join('');
-    openSheet(t('settings.title','Preferences'),`${window.TeslaAppearance.settingsHTML()}<div class="setting-row"><label for="language-select">${t('settings.language','Language')}</label><select id="language-select">${languageOptions}</select></div><div class="setting-row"><label for="distance-units">${t('settings.units','Distance & speed')}</label><select id="distance-units"><option value="mi" ${units()==='mi'?'selected':''}>${t('settings.miles','Miles · mph')}</option><option value="km" ${units()==='km'?'selected':''}>${t('settings.km','Kilometres · km/h')}</option></select></div><div class="setting-row"><label for="currency-select">${t('settings.currency','Currency')}</label><select id="currency-select">${currencyOptions()}</select></div><div class="setting-row"><label for="battery-chemistry">${t('settings.chemistry','Battery chemistry')}</label><select id="battery-chemistry">${chemistryOption('auto',t('settings.chemistryAuto','Automatic'))}${chemistryOption('lfp','LFP')}${chemistryOption('nmc',t('settings.chemistryNmc','NMC / NCA'))}</select></div><p class="settings-note">${t('settings.savedNote','Saved for this installation. Every browser you sign in from shows the same vehicle, language, currency and distance preferences.')}</p><p class="settings-note">${t('settings.currencyNote','Currency formats recorded costs; prices are not converted. Temperatures and tyre pressure follow your TeslaMate settings.')}</p><button class="secondary" data-action="retry">${icon('refresh')} &nbsp; ${t('settings.refresh','Refresh all readings')}</button><button class="secondary" data-action="install" id="install-button" ${installPrompt?'':'hidden'}>${t('settings.install','Install Mate4Mobile')}</button><p class="settings-note">${t('settings.privateNote','Mate4Mobile displays recorded data without waking your car. Vehicle controls remain in the Tesla app.')}</p><button class="secondary" data-action="logout">${icon('lock')} &nbsp; ${t('settings.logout','Lock this device')}</button><p class="fine" style="margin-top:24px">Mate4Mobile 0.0.4-beta · ${t('settings.about','Independent companion')}<br>${t('settings.imagery','Vehicle imagery © Tesla. Not affiliated with Tesla.')}</p><p class="fine">${t('settings.unofficial','This project is an unofficial community tool and is not affiliated with, endorsed by, or supported by the official TeslaMate project.')}</p>`);
+    const languageOptions=languageChoices();
+    openSheet(t('settings.title','Preferences'),`${window.TeslaAppearance.settingsHTML()}<div class="setting-row"><label for="language-select">${t('settings.language','Language')}</label><select id="language-select">${languageOptions}</select></div><div class="setting-row"><label for="distance-units">${t('settings.units','Distance & speed')}</label><select id="distance-units"><option value="mi" ${units()==='mi'?'selected':''}>${t('settings.miles','Miles · mph')}</option><option value="km" ${units()==='km'?'selected':''}>${t('settings.km','Kilometres · km/h')}</option></select></div><div class="setting-row"><label for="currency-select">${t('settings.currency','Currency')}</label><select id="currency-select">${currencyChoices()}</select></div><div class="setting-row"><label for="battery-chemistry">${t('settings.chemistry','Battery chemistry')}</label><select id="battery-chemistry">${chemistryOption('auto',t('settings.chemistryAuto','Automatic'))}${chemistryOption('lfp','LFP')}${chemistryOption('nmc',t('settings.chemistryNmc','NMC / NCA'))}</select></div><p class="settings-note">${t('settings.savedNote','Saved for this installation. Every browser you sign in from shows the same vehicle, language, currency and distance preferences.')}</p><p class="settings-note">${t('settings.currencyNote','Currency formats recorded costs; prices are not converted. Temperatures and tyre pressure follow your TeslaMate settings.')}</p><button class="secondary" data-action="retry">${icon('refresh')} &nbsp; ${t('settings.refresh','Refresh all readings')}</button><button class="secondary" data-action="install" id="install-button" ${installPrompt?'':'hidden'}>${t('settings.install','Install Mate4Mobile')}</button><p class="settings-note">${t('settings.privateNote','Mate4Mobile displays recorded data without waking your car. Vehicle controls remain in the Tesla app.')}</p><button class="secondary" data-action="logout">${icon('lock')} &nbsp; ${t('settings.logout','Lock this device')}</button><p class="fine" style="margin-top:24px">Mate4Mobile 0.0.4-beta · ${t('settings.about','Independent companion')}<br>${t('settings.imagery','Vehicle imagery © Tesla. Not affiliated with Tesla.')}</p><p class="fine">${t('settings.unofficial','This project is an unofficial community tool and is not affiliated with, endorsed by, or supported by the official TeslaMate project.')}</p>`);
     window.TeslaAppearance.mount();
   }
   function showVehicle() {
