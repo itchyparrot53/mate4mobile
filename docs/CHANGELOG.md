@@ -1,6 +1,16 @@
 # Changelog
 
 
+## 0.0.3-beta — Explore dashboards and battery chemistry
+
+- Added an **Explore** section alongside the existing views, with three dashboards over a 30, 90 or 365-day window:
+  - **Parked** — energy lost between recorded drives and charges, average idle draw in watts, and the longest/worst windows.
+  - **Efficiency** — estimated Wh/km for every completed drive, with best, worst, total distance and a per-drive chart.
+  - **Charging quality** — energy added and used, charge efficiency, cost per kWh, maximum power, phases, voltage, current and the AC/DC split per session.
+- Estimates are derived from recorded battery change and the inferred usable capacity, and state that; values that are not recorded stay blank instead of being invented.
+- Added a **Battery chemistry** preference (`Automatic`, `LFP`, `NMC / NCA`) stored in `config.json`. LFP shows different charge advice in the battery-estimate panel. Automatic does not trust `car_settings.lfp_battery`, which reads false on LFP cars here; it makes no claim unless you choose.
+- The dashboards only read tables the restricted reader already has. No new grants, no new database writes, and every query is date-bounded so the dense `positions` table is not scanned repeatedly.
+
 ## 0.0.2-beta — Preferences anywhere, twelve languages
 
 - Moved Preferences out of one browser and onto the server in `config.json`: vehicle model and paint, language, display currency and distance units now follow you between phone, tablet and desktop. Compose mounts the `mate4mobile-data` volume at `/data`; native installs use `data/config.json`; `CONFIG_PATH` overrides the location.

@@ -90,3 +90,15 @@ test('cleanChange keeps known keys only after validation', () => {
   assert.deepEqual(cleanChange({currency: 'eur', language: 'DE'}), {currency: 'EUR', language: 'de'});
   assert.throws(() => cleanChange([]), SettingsError);
 });
+
+test('battery chemistry defaults to automatic and validates explicit values', async () => {
+  const dir = await tempDir();
+  const file = path.join(dir, 'config.json');
+  const store = new SettingsStore({file, env: {CURRENCY: 'GBP'}}).loadSync();
+  assert.equal(store.batteryChemistry, 'auto');
+  const saved = await store.update({batteryChemistry: 'LFP'});
+  assert.equal(saved.batteryChemistry, 'lfp');
+  assert.equal(new SettingsStore({file, env: {}}).loadSync().batteryChemistry, 'lfp');
+  await assert.rejects(() => store.update({batteryChemistry: 'hydrogen'}), SettingsError);
+  assert.equal(store.batteryChemistry, 'lfp');
+});

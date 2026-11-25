@@ -32,6 +32,15 @@
    case 'charging-stats':return{days,timezone:summary.settings.timezone,from:day(stamp(days-1,12)),to:day(now),...total(selectedCharges),daily:daily(days),locations:['Home','Destination'].map(name=>({name,rate:.085,billing:'per_kwh',fee:null,...total(selectedCharges.filter(c=>c.place===name))})).filter(l=>l.sessions)};
    case 'stats':{const km=drives.reduce((s,d)=>s+d.distanceKm,0),minutes=drives.reduce((s,d)=>s+d.durationMin,0),t=total(selectedCharges);return{days,drives:{km,minutes,drives:drives.length},charging:{kwh:t.addedKwh,cost:t.cost,cost_samples:t.costSamples,sessions:t.sessions},allTime:{km,kwh:total(charges).addedKwh,cost:total(charges).cost,drives:drives.length,sessions:charges.length,odometer_km:24134.6},daily:[]};}
    case 'health':return{historyDays:27,capacitySamples:9,consumptionReady:false,baselineReady:true,firstReading:iso(now-27*D),lastReading:iso(now),fullRangeKm:420,capacityKwh:57.2,chargeEfficiencyPct:92.6,trend:Array.from({length:28},(_,i)=>({at:iso(now-(27-i)*D),fullRangeKm:420+Math.sin(i)*2}))};
+   case 'explore':{
+     const capacityKwh=57.2;
+     const eff=drives.map(d=>{const socUsed=d.startLevel-d.endLevel,kwh=+(socUsed/100*capacityKwh).toFixed(2);return{id:d.id,at:d.start,km:d.distanceKm,minutes:d.durationMin,socUsed,kwh,whPerKm:Math.round(kwh/d.distanceKm*1000),outsideC:d.outsideC,ascent:d.ascent};});
+     const totalKm=eff.reduce((s,d)=>s+d.km,0),totalKwh=eff.reduce((s,d)=>s+d.kwh,0),sorted=[...eff].sort((a,b)=>a.whPerKm-b.whPerKm);
+     const segments=Array.from({length:9},(_,i)=>{const hours=6+i,socLost=1+i%3,kwh=+(socLost/100*capacityKwh).toFixed(2);return{at:iso(now-(i+1)*22*H),hours,socLost,kwh,watts:Math.round(kwh/hours*1000)};});
+     const parkedHours=segments.reduce((s,x)=>s+x.hours,0),parkedKwh=segments.reduce((s,x)=>s+x.kwh,0);
+     const sessions=charges.map(c=>({id:c.id,at:c.start,addedKwh:c.addedKwh,usedKwh:c.usedKwh,minutes:c.durationMin,cost:c.cost,costPerKwh:+(c.cost/c.addedKwh).toFixed(3),startSoc:c.startLevel,endSoc:c.endLevel,efficiencyPct:c.efficiencyPct,maxKw:c.maxPowerKw,maxVoltage:244,maxCurrent:32,phases:1,pilotCurrent:32,cable:'IEC',fast:false,outsideC:12}));
+     return{windowDays:days,capacityKwh,efficiency:{drives:eff,totalWhPerKm:Math.round(totalKwh/totalKm*1000),totalKm:+totalKm.toFixed(1),totalKwh:+totalKwh.toFixed(2),best:sorted[0],worst:sorted[sorted.length-1],samples:eff.length},parked:{segments,hours:parkedHours,kwh:+parkedKwh.toFixed(2),avgWatts:Math.round(parkedKwh/parkedHours*1000),worst:segments[0],samples:segments.length},charging:{sessions,acSessions:sessions.length,dcSessions:0,avgCostPerKwh:0.085,totalKwh:+total(charges).addedKwh.toFixed(1),samples:sessions.length}};
+   }
    default:{const m=part.match(/^(drives|charges)\/(\d+)$/);const item=m&&(m[1]==='drives'?drives:charges).find(d=>d.id===Number(m[2]));return item?detail(item):null;}
   }
  }

@@ -13,6 +13,7 @@ const settings = new SettingsStore({ file: configPath() }).loadSync();
 const { thinPoints, cleanRoute, averagePower } = require('./lib');
 const { parseCursor, getActivity } = require('./activity');
 const {sampleTelemetry,getBatterySeries,getChargingStats}=require('./insights');
+const {buildExplore}=require('./explore');
 
 // TeslaMate stores naive UTC in `timestamp without time zone` columns.
 // Tell pg to read those as UTC instead of the server's local zone.
@@ -284,7 +285,8 @@ async function getSummary() {
       preferredRange: preferred,
       timezone: process.env.TZ || 'Europe/London',
       currency: settings.currency,
-      language: settings.language
+      language: settings.language,
+      batteryChemistry: settings.batteryChemistry
     },
     status: {
       state: status,
@@ -780,7 +782,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === '/healthz') {
       await pool.query('select 1');
-      return json(res, 200, { ok: true, version: '0.0.2-beta', ts: new Date().toISOString() });
+      return json(res, 200, { ok: true, version: '0.0.3-beta', ts: new Date().toISOString() });
     }
 
     if (pathname === '/api/login' && req.method === 'POST') {
@@ -832,6 +834,12 @@ const server = http.createServer(async (req, res) => {
           if (err instanceof SettingsError) return json(res, err.status, { error: err.message });
           throw err;
         }
+      }
+      if (pathname === '/api/explore') {
+        const days = Math.min(Math.max(parseInt(url.searchParams.get('days') || '90', 10) || 90, 7), 365);
+        const car = await getCar();
+        if (!car) return json(res, 200, {empty: true, windowDays: days});
+        return json(res, 200, await buildExplore(pool, car.id, days));
       }
       if (pathname === '/api/health') {
         return json(res, 200, await getBatteryHealth());

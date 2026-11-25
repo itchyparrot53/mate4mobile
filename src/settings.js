@@ -8,7 +8,8 @@ const { resolve: resolveAppearance } = require('../public/appearance');
 const { codes: LANGUAGE_CODES } = require('../public/languages');
 
 const UNITS = ['km', 'mi'];
-const KEYS = ['appearance', 'language', 'currency', 'units'];
+const CHEMISTRY = ['auto', 'lfp', 'nmc'];
+const KEYS = ['appearance', 'language', 'currency', 'units', 'batteryChemistry'];
 
 class SettingsError extends Error {
   constructor(message, status = 400) {
@@ -47,7 +48,14 @@ function cleanUnits(value) {
   if (!UNITS.includes(units)) throw new SettingsError(`Unsupported distance unit: ${value}`);
   return units;
 }
-const CLEANERS = { appearance: cleanAppearance, language: cleanLanguage, currency: cleanCurrency, units: cleanUnits };
+const CLEANERS = { appearance: cleanAppearance, language: cleanLanguage, currency: cleanCurrency, units: cleanUnits, batteryChemistry: cleanChemistry };
+
+function cleanChemistry(value) {
+  if (value == null || value === '') return null;
+  const chemistry = String(value).trim().toLowerCase();
+  if (!CHEMISTRY.includes(chemistry)) throw new SettingsError(`Unsupported battery chemistry: ${value}`);
+  return chemistry;
+}
 
 function cleanChange(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new SettingsError('settings must be an object');
@@ -63,12 +71,13 @@ function cleanChange(input) {
 
 // Read leniently (a hand-edited file must never stop the server), write strictly.
 function readStored(value) {
-  const stored = { appearance: null, language: null, currency: null, units: null };
+  const stored = { appearance: null, language: null, currency: null, units: null, batteryChemistry: null };
   if (!value || typeof value !== 'object') return stored;
   try { stored.appearance = cleanAppearance(value.appearance); } catch { /* keep default */ }
   try { stored.language = cleanLanguage(value.language); } catch { /* keep default */ }
   try { stored.currency = cleanCurrency(value.currency); } catch { /* keep default */ }
   try { stored.units = cleanUnits(value.units); } catch { /* keep default */ }
+  try { stored.batteryChemistry = cleanChemistry(value.batteryChemistry); } catch { /* keep default */ }
   return stored;
 }
 
@@ -98,6 +107,7 @@ class SettingsStore {
   get currency() { return this.stored.currency || this.currencyDefault(); }
   get language() { return this.stored.language || null; }
   get units() { return this.stored.units || null; }
+  get batteryChemistry() { return this.stored.batteryChemistry || 'auto'; }
   get appearance() { return this.stored.appearance || this.defaultAppearance; }
 
   // The API returns what is stored, plus the deployment defaults the UI shows.
@@ -108,7 +118,8 @@ class SettingsStore {
       currency: this.currency,
       currencySource: this.stored.currency ? 'config' : 'deployment',
       units: this.units,
-      defaults: { currency: this.currencyDefault(), language: null, units: null }
+      batteryChemistry: this.batteryChemistry,
+      defaults: { currency: this.currencyDefault(), language: null, units: null, batteryChemistry: 'auto' }
     };
   }
 

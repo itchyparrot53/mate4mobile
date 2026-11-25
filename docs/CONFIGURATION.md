@@ -52,6 +52,7 @@ The app writes one small JSON file containing the choices made in Preferences:
 | `language` | Interface language (`en`, `de`, `fr`, `es`, `it`, `nl`, `pt`, `pl`, `sv`, `da`, `nb`, `fi`). Unset means the browser language, then English. See [TRANSLATIONS.md](TRANSLATIONS.md). | Deleting the field. |
 | `currency` | Display currency. Unset means `CURRENCY`. | Deleting the field. |
 | `units` | `km` or `mi`. Unset means the TeslaMate car setting. | Deleting the field. |
+| `batteryChemistry` | `auto`, `lfp` or `nmc`. `auto` makes no claim about the pack; LFP shows charge-to-100% advice. | Deleting the field. |
 
 **Where it lives.** Compose sets `CONFIG_PATH=/data/config.json` and mounts the named volume `mate4mobile-data` at `/data`. Native installs default to `data/config.json` beside `src/`. The directory is created on the first save and the file is replaced atomically, so a crash cannot leave a half-written file.
 
