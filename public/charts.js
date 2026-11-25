@@ -11,13 +11,20 @@
     while(lo<hi){const mid=Math.floor((lo+hi)/2);if(points[mid].x<value)lo=mid+1;else hi=mid;}
     return lo>0&&Math.abs(points[lo-1].x-value)<=Math.abs(points[lo].x-value)?lo-1:lo;
   }
-  function layout(input,options={},now=Date.now()) {
+  function clean(input,options,now){
     let missing=false;
     let points=input.filter(p=>Number.isFinite(p.x)).sort((a,b)=>a.x-b.x).flatMap(p=>{if(!Number.isFinite(p.y)){missing=true;return [];}const point={...p,breakBefore:!!p.breakBefore||missing};missing=false;return [point];});
+    if(options.windowHours){
+      const xMax=options.xMax??now,xMin=options.xMin??(xMax-options.windowHours*3600000);
+      points=points.filter(p=>p.x>=xMin&&p.x<=xMax);
+    }
+    return points;
+  }
+  function layout(input,options={},now=Date.now()) {
+    const points=clean(input,options,now);
     const W=440,H=180,L=39,R=13,T=13,B=30;
     const xMax=options.xMax??(options.windowHours?now:points.at(-1)?.x);
     const xMin=options.xMin??(options.windowHours?xMax-options.windowHours*3600000:points[0]?.x);
-    if(options.windowHours)points=points.filter(p=>p.x>=xMin&&p.x<=xMax);
     const lowest=points.length?Math.min(...points.map(p=>p.y)):0,highest=points.length?Math.max(...points.map(p=>p.y)):1;
     const padding=Math.max(1,(highest-lowest)*.05);
     const min=options.min??Math.floor(lowest-padding);
@@ -29,8 +36,46 @@
     const coords=points.map(p=>({x:x(p.x),y:y(p.y)}));
     return {points,coords,W,H,L,R,T,B,min,max,xMin,xMax,x,y,left,right};
   }
+  function seriesLayout(input,options={},now=Date.now()){
+    const list=(input.series||[]).map((series,index)=>({
+      key:series.key||`s${index}`,
+      label:series.label||series.key||`Series ${index+1}`,
+      style:series.style||'line',
+      axis:series.axis||'left',
+      color:series.color||index,
+      points:clean(series.points||[],options,now)
+    })).filter(series=>series.points.length);
+    const W=440,H=200,L=41,R=options.rightAxis?42:15,T=14,B=32;
+    const allX=list.flatMap(series=>series.points.map(p=>p.x));
+    const xMin=options.xMin??Math.min(...allX),xMax=options.xMax??Math.max(...allX);
+    const range=(axis,minKey,maxKey)=>{
+      const values=list.filter(series=>series.axis===axis).flatMap(series=>series.points.map(p=>p.y));
+      if(!values.length)return null;
+      const low=options[minKey]??Math.min(0,Math.floor(Math.min(...values)*1.05));
+      const high=options[maxKey]??Math.max(1,Math.ceil(Math.max(...values)*1.05));
+      return {min:low,max:high===low?low+1:high};
+    };
+    const left=range('left','min','max')||{min:0,max:1};
+    const right=range('right','rightMin','rightMax');
+    const leftX=L,rightX=W-R;
+    const x=value=>xMin===xMax?(leftX+rightX)/2:leftX+(value-xMin)/Math.max(1,xMax-xMin)*(rightX-leftX);
+    const scale=(value,axis)=>{const s=axis==='right'?right:left;return H-B-(value-s.min)/(s.max-s.min)*(H-T-B);};
+    const stacked=(options.stacked?list.filter(series=>series.style==='bar'):[]);
+    const totals=new Map();
+    if(stacked.length){
+      for(const series of stacked)for(const point of series.points){const key=point.x;totals.set(key,(totals.get(key)||0)+Math.max(0,point.y));}
+      const maxTotal=Math.max(1,...totals.values());
+      left.min=options.min??0;left.max=options.max??Math.max(1,Math.ceil(maxTotal*1.08));
+    }
+    for(const series of list)series.coords=series.points.map(p=>({x:x(p.x),y:scale(p.y,series.axis)}));
+    return {list,W,H,L,R,T,B,xMin,xMax,x,y:scale,left,right,stacked:stacked.length>0,barWidth:Math.min(20,Math.max(5,(rightX-leftX)/Math.max(2,(options.buckets||list[0].points.length)*1.8)))};
+  }
   function render(host,input,options,format) {
     if(!host||host.contains(document.activeElement)||host.dataset.dragging==='true')return;
+    if(Array.isArray(input))return renderSingle(host,input,options,format);
+    return renderSeries(host,input,options,format);
+  }
+  function renderSingle(host,input,options,format){
     const plot=layout(input,options),{points:pts,coords,W,H,L,R,T,B,min,max,xMin,xMax,x}=plot;
     if(!pts.length){host.innerHTML='<div class="chart-empty">No readings for this period yet.</div>';return;}
     const {number:n}=format;
@@ -61,7 +106,6 @@
     }
     function inspectPointer(event) {
       host.dataset.chartPinned='true';
-      // SVG CTM accounts for desktop max-height letterboxing and any CSS scale.
       const matrix=svg.getScreenCTM();if(!matrix)return;
       const point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;
       const local=point.matrixTransform(matrix.inverse());
@@ -78,5 +122,73 @@
     slider.addEventListener('input',()=>{host.dataset.chartPinned='true';inspect(Number(slider.value));});
     inspect(selected);
   }
-  return {nearestIndex,layout,render};
+  function renderSeries(host,input,options,format){
+    const plot=seriesLayout(input,options);
+    const {list,W,H,L,R,T,B,left,right,xMin,xMax,x}=plot;
+    if(!list.length){host.innerHTML='<div class="chart-empty">No readings for this period yet.</div>';return;}
+    const {number:n}=format;
+    const primary=list[0];
+    const previous=host.dataset.chartPinned==='true'&&host.dataset.chartKey===(options.selectionKey||options.label)?Number(host.dataset.chartTime):NaN;
+    let selected=Number.isFinite(previous)?nearestIndex(primary.points,previous):primary.points.length-1;
+    host.dataset.chartKey=options.selectionKey||options.label;
+    const grid=[0,.5,1].map(f=>{const yy=T+f*(H-T-B);const value=left.max-f*(left.max-left.min);return `<line class="chart-grid" x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}"/><text class="chart-axis" x="${L-8}" y="${yy+4}" text-anchor="end">${n(value)}</text>${right?`<text class="chart-axis right" x="${W-R+8}" y="${yy+4}" text-anchor="start">${n(right.max-f*(right.max-right.min))}</text>`:''}`;}).join('');
+    const ticks=xMin===xMax?[xMin]:[xMin,(xMin+xMax)/2,xMax];
+    const axis=ticks.map((v,i)=>`<text class="chart-axis" x="${x(v)}" y="${H-5}" text-anchor="${ticks.length===1?'middle':i===0?'start':i===ticks.length-1?'end':'middle'}">${esc(options.xLabel(v))}</text>`).join('');
+    let shapes='',legend='';
+    const stackTotals=new Map();
+    for(const series of list){
+      const colorClass=`chart-series-${Number(series.color)%4}`;
+      if(series.style==='scatter'){
+        shapes+=series.coords.map((coord,i)=>`<circle class="chart-scatter ${colorClass}" cx="${coord.x}" cy="${coord.y}" r="${series.points[i].r||3.5}"><title>${esc(series.points[i].label||'')}</title></circle>`).join('');
+      } else if(series.style==='bar'){
+        shapes+=series.coords.map((coord,i)=>{
+          const value=Math.max(0,series.points[i].y);
+          const base=plot.stacked?(stackTotals.get(series.points[i].x)||0):0;
+          const zero=plot.y(0,series.axis);
+          const height=plot.stacked?Math.max(0,zero-plot.y(value,series.axis)):Math.max(0,H-B-coord.y);
+          const yTop=plot.stacked?zero-(base+value)/(left.max-left.min)*(H-T-B):coord.y;
+          if(plot.stacked)stackTotals.set(series.points[i].x,base+value);
+          return `<rect class="chart-bar ${colorClass}" x="${coord.x-plot.barWidth/2}" y="${yTop}" width="${plot.barWidth}" height="${height}" rx="2"><title>${esc(series.points[i].label||'')}</title></rect>`;
+        }).join('');
+      } else {
+        const line=series.coords.map((coord,i)=>i===0||series.points[i].breakBefore?`M${coord.x},${coord.y}`:options.step?`H${coord.x}V${coord.y}`:`L${coord.x},${coord.y}`).join(' ');
+        shapes+=`<path class="chart-line ${colorClass}" d="${line}"/>`;
+      }
+      legend+=`<span class="chart-legend-item"><i class="chart-swatch ${colorClass}"></i>${esc(series.label)}<b data-legend="${esc(series.key)}"></b></span>`;
+    }
+    const rightLabels=right?'<text class="chart-axis right axis-title" x="'+(W-R+8)+'" y="'+(T-4)+'" text-anchor="start">'+esc(options.rightUnit||'')+'</text>':'';
+    host.innerHTML=`<div class="chart-readout"><output><strong></strong><span></span></output></div><svg class="touch-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(options.label)}"><title>${esc(options.label)}</title>${grid}${shapes}${axis}${rightLabels}<g class="chart-marker" aria-hidden="true"><line y1="${T}" y2="${H-B}"/></g></svg><div class="chart-legend">${legend}</div><div class="chart-inspector"><input class="chart-slider" type="range" min="0" max="${primary.points.length-1}" value="${selected}" aria-label="Inspect ${esc(options.label.toLowerCase())}"><span class="chart-hint">${esc(options.hint||'Drag chart or slide to explore')}</span></div>`;
+    const svg=host.querySelector('svg'),slider=host.querySelector('input'),output=host.querySelector('output');
+    const crosshair=host.querySelector('.chart-marker line');
+    const values=host.querySelectorAll('[data-legend]');
+    function inspect(index){
+      selected=Math.max(0,Math.min(primary.points.length-1,index));
+      const anchor=primary.points[selected];
+      host.dataset.chartTime=String(anchor.x);slider.value=String(selected);slider.setAttribute('aria-valuetext',anchor.label);
+      output.querySelector('strong').textContent=options.formatValue?options.formatValue(anchor.y):`${n(anchor.y,options.digits??1)}${options.unit?' '+options.unit:''}`;
+      output.querySelector('span').textContent=anchor.caption||anchor.label.split(' · ')[0];
+      crosshair.setAttribute('x1',primary.coords[selected].x);crosshair.setAttribute('x2',primary.coords[selected].x);
+      for(const series of list){
+        const at=nearestIndex(series.points,anchor.x);
+        const target=host.querySelector(`[data-legend="${series.key}"]`);
+        if(target)target.textContent=at<0?'—':`${n(series.points[at].y,options.digits??1)}${options.rightUnit&&series.axis==='right'?' '+options.rightUnit:''}`;
+      }
+      options.onInspect?.(anchor);
+    }
+    function inspectPointer(event){
+      host.dataset.chartPinned='true';
+      const matrix=svg.getScreenCTM();if(!matrix)return;
+      const point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;
+      const local=point.matrixTransform(matrix.inverse());
+      inspect(nearestIndex(primary.coords,local.x));
+    }
+    let pointer=null;
+    svg.addEventListener('pointerdown',event=>{if(!event.isPrimary||event.button!==0)return;pointer=event.pointerId;host.dataset.dragging='true';svg.setPointerCapture(pointer);inspectPointer(event);});
+    svg.addEventListener('pointermove',event=>{if(event.pointerId===pointer||event.pointerType==='mouse'&&pointer===null)inspectPointer(event);});
+    const release=event=>{if(event.pointerId!==pointer)return;pointer=null;delete host.dataset.dragging;};
+    svg.addEventListener('pointerup',release);svg.addEventListener('pointercancel',release);svg.addEventListener('lostpointercapture',release);
+    slider.addEventListener('input',()=>{host.dataset.chartPinned='true';inspect(Number(slider.value));});
+    inspect(selected);
+  }
+  return {nearestIndex,layout,seriesLayout,render};
 });

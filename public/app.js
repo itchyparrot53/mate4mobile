@@ -28,7 +28,7 @@
   const stored = key => { try { return localStorage.getItem(key); } catch { return null; } };
   const save = (key, value) => { try { localStorage.setItem(key, value); } catch { /* preferences remain available in memory */ } };
   const state = { authed: false, generation: 0, view: 'now', units: stored('tm_units'), settings: null, summary: null, hours: 24, days: 30,
-    explore: null, exploreDays: 30, exploreTab: 'parked',
+    explore: null, exploreDays: 30, exploreTab: 'map', exploreCache: {},
     series: [], batteryEvents:[], chargeDays:30, chargeMode:'energy', chargingStats:null, stats: {}, health: null, drives: null, charges: null, activity:null, today:null, activityCursor:null, activityMore:false, activityAsOf:null,
     more: {}, busy: new Map(), errors: new Set(), lastOk: 0 };
   const titles = { now: 'Vehicle', activity:'Activity', drives: 'Drives', charges: 'Charging', stats: 'Energy', explore:'Explore' };
@@ -156,7 +156,7 @@
     if(state.view==='activity') return Promise.all([refreshSummary(),loadActivity()]);
     if(state.view==='charges')return Promise.all([refreshSummary(),loadList('charges'),loadChargingStats()]);
     if(state.view==='drives') return Promise.all([refreshSummary(),loadList('drives'),loadStats(30)]);
-    if(state.view==='explore') return Promise.all([refreshSummary(),request('explore',`/api/explore?days=${state.exploreDays}`,data=>{state.explore=data;renderExplore();})]);
+    if(state.view==='explore') return Promise.all([refreshSummary(),request('explore',`/api/explore?days=${state.exploreDays}`,data=>{state.explore=data;renderExplore();}),loadExploreTab()]);
     return Promise.all([refreshSummary(),loadStats(),request('health','/api/health',data=>{state.health=data;renderHealth();})]);
   }
   async function refresh(manual=false) {
@@ -222,7 +222,7 @@
       ['drives','route',t('nav.drives','Drives'),t('nav.drivesSub','Routes, distance & journey history')],
       ['charges','bolt',t('nav.charges','Charging'),s?.charging?.active?`${n(s.charging.powerKw)} kW · ${t('nav.charging','Charging')}`:t('nav.chargesSub','Sessions & charging curves')],
       ['stats','chart',t('nav.energy','Energy'),t('nav.energySub','Usage & battery estimates')],
-      ['explore','grid',t('nav.explore','Explore'),t('nav.exploreSub','Parked loss, efficiency, charging')],
+      ['explore','grid',t('nav.explore','Explore'),t('nav.exploreSub','Map, parked loss, efficiency, costs')],
       ['location','pin',t('nav.location','Location'),s?.location?place(s.location.name,s.location.address):t('nav.locationSub','Last recorded position')]
     ];
     const item=([key,symbol,title,subtitle],home=false)=>`<button class="menu-row" ${key==='location'?'data-sheet="location"':key==='now'&&home?'data-sheet="vehicle"':`data-view="${key}"`} ${state.view===key&&!home?'aria-current="page"':''}>${icon(symbol)}<span class="menu-copy"><span class="menu-title">${title}</span><span class="menu-subtitle">${esc(subtitle)}</span></span>${icon('arrow','chevron')}</button>`;
@@ -230,6 +230,7 @@
     for(const [id,home] of [['desktop-nav',false],['home-menu',true]]) if(!$(id).contains(document.activeElement)) $(id).innerHTML=menu.map(row=>item(row,home)).join('');
   }
   function showView(view,push=true,focus=true) {
+    if(view!=='explore'&&exploreMap){exploreMap.remove();exploreMap=null;}
     if(!titles[view])return;
     destroySheet(); state.view=view;
     if(push) history.pushState({view},'',`#${view}`);
@@ -388,46 +389,155 @@
     if(!$('sheet').open)$('sheet').showModal(); document.body.style.overflow='hidden'; $('sheet-body').scrollTop=0;$('sheet-close').focus();return seq;
   }
   function closeSheet() { if(history.state?.sheet)history.back();else{destroySheet();sheetSource?.focus();} }
+    async function loadExploreTab(tab=state.exploreTab) {
+    const key=`explore-${tab}-${state.exploreDays}`;
+    if(state.exploreCache[key]||tab==='parked'||tab==='efficiency'){renderExplore();return true;}
+    const paths={map:`/api/map?days=${state.exploreDays}`,costs:'/api/monthly?months=12',rhythm:`/api/calendar?year=${new Date().getFullYear()}`,charging:'/api/curves?limit=6'};
+    if(!paths[tab])return true;
+    return request(key,paths[tab],data=>{state.exploreCache[key]=data;renderExplore();});
+  }
+  function exploreCache(tab){return state.exploreCache[`explore-${tab}-${state.exploreDays}`];}
   function renderExplore() {
     const host=$('explore-body'); if(!host) return;
     document.querySelectorAll('[data-explore-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.exploreTab===state.exploreTab)));
     document.querySelectorAll('[data-explore-days]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.exploreDays)===state.exploreDays)));
     const data=state.explore;
-    if(!data){host.innerHTML='<div class="chart-skeleton skeleton"></div>';return;}
-    if(data.empty||(!data.efficiency?.samples&&!data.parked?.samples&&!data.charging?.samples)){
-      host.innerHTML=empty('grid',t('explore.empty','Nothing recorded yet'),t('explore.emptyBody','Drive and charge with TeslaMate running and these dashboards fill in.'));
-      return;
+    if(['parked','efficiency'].includes(state.exploreTab)){
+      if(!data){host.innerHTML='<div class="chart-skeleton skeleton"></div>';return;}
+      if(data.empty){host.innerHTML=empty('grid',t('explore.empty','Nothing recorded yet'),t('explore.emptyBody','Drive and charge with TeslaMate running and these dashboards fill in.'));return;}
+      return state.exploreTab==='parked'?renderExploreParked(host,data):renderExploreEfficiency(host,data);
     }
-    if(state.exploreTab==='efficiency') return renderExploreEfficiency(host,data);
-    if(state.exploreTab==='charging') return renderExploreCharging(host,data);
-    return renderExploreParked(host,data);
+    if(state.exploreTab==='charging')return renderExploreCharging(host,data,exploreCache('charging'));
+    if(state.exploreTab==='map')return renderExploreMap(host,exploreCache('map'));
+    if(state.exploreTab==='costs')return renderExploreCosts(host,exploreCache('costs'));
+    return renderExploreRhythm(host,exploreCache('rhythm'));
+  }
+  function renderExploreMap(host,data) {
+    if(!data){host.innerHTML='<div class="chart-skeleton skeleton"></div>';return;}
+    const routes=data.routes||[];
+    if(!routes.length){host.innerHTML=empty('pin',t('explore.mapEmpty','No routes recorded yet'),t('explore.mapEmptyBody','Completed drives with recorded positions appear here as routes.'));return;}
+    const km=state.explore?.efficiency?.totalKm;    host.innerHTML=`<div class="metrics-strip">${metric(t('explore.routes','Routes'),n(routes.length))}${metric(t('explore.distance','Distance'),km==null?'—':`${dist(km,1)} ${units()}`)}</div><div class="map explore-map"><div id="explore-map-frame" class="map-frame" role="region" aria-label="${esc(t('explore.map','Map'))}"></div></div><p class="settings-note">${esc(t('explore.mapNote','Every recorded route in this window. Routes are thinned before they leave the server so a long drive does not download thousands of points.'))}</p>`;
+    renderExploreMapTiles(routes);
+  }
+  async function renderExploreMapTiles(routes) {
+    const frame=$('explore-map-frame'); if(!frame)return;
+    try{
+      const L=await loadLeaflet();
+      if(state.exploreTab!=='map'||!$('explore-map-frame'))return;
+      if(exploreMap){exploreMap.remove();exploreMap=null;}
+      if(!$('explore-map-frame'))return;
+      exploreMap=L.map('explore-map-frame',{zoomControl:true,scrollWheelZoom:false});
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(exploreMap);
+      const bounds=L.latLngBounds([]);
+      for(const route of routes){
+        if(!route.points||route.points.length<2)continue;
+        const line=L.polyline(route.points,{weight:3,opacity:.75,color:'#69d590'}).addTo(exploreMap);
+        bounds.extend(line.getBounds());
+      }
+      if(bounds.isValid())exploreMap.fitBounds(bounds,{padding:[24,24],maxZoom:15});
+      setTimeout(()=>{if(exploreMap)exploreMap.invalidateSize();},320);
+    }catch{
+      if($('explore-map-frame'))$('explore-map-frame').innerHTML=empty('pin',t('explore.mapUnavailable','Map unavailable'),t('explore.mapUnavailableBody','The map library could not be loaded. Your recorded data is unchanged.'));
+    }
   }
   function renderExploreParked(host,data) {
     const w=data.parked;
-    if(!w.samples){host.innerHTML=empty('car',t('explore.noParked','No parked periods yet'),t('explore.noParkedBody','Parked time is measured between recorded drives and charges.'));return;}
+    if(!w||!w.samples){host.innerHTML=empty('car',t('explore.noParked','No parked periods yet'),t('explore.noParkedBody','Parked time is measured between recorded drives and charges.'));return;}
     const rows=w.segments.slice(0,12).map(s=>`<div class="explore-row"><span>${esc(day(s.at))} · ${esc(time(s.at))}</span><span>${n(s.hours,1)} h</span><span>${n(s.socLost)}%</span><span>${n(s.kwh,2)} kWh</span><strong>${s.watts==null?'—':n(s.watts)+' W'}</strong></div>`).join('');
-    host.innerHTML=`<div class="metrics-strip">${metric(t('explore.avgIdle','Average idle'),w.avgWatts==null?'—':`${n(w.avgWatts)} W`)}${metric(t('explore.parkedHours','Parked time'),`${n(w.hours,1)} h`)}${metric(t('explore.energyLost','Energy lost'),`${n(w.kwh,2)} kWh`)}${metric(t('explore.windows','Windows'),n(w.samples))}</div><p class="settings-note">${esc(t('explore.parkedNote','Measured between recorded sessions. If TeslaMate keeps the car online it stays awake, so idle draw rises. Battery percentages are whole numbers, which makes short windows rough.'))}</p><div class="explore-list"><div class="explore-row explore-head"><span>${esc(t('explore.when','When'))}</span><span>${esc(t('explore.hours','Hours'))}</span><span>%</span><span>kWh</span><span>W</span></div>${rows}</div>`;
+    host.innerHTML=`<div class="metrics-strip">${metric(t('explore.avgIdle','Average idle'),w.avgWatts==null?'—':`${n(w.avgWatts)} W`)}${metric(t('explore.parkedHours','Parked time'),`${n(w.hours,1)} h`)}${metric(t('explore.energyLost','Energy lost'),`${n(w.kwh,2)} kWh`)}${metric(t('explore.windows','Windows'),n(w.samples))}</div><div id="explore-parked-chart" class="chart-host"></div><p class="settings-note">${esc(t('explore.parkedNote','Measured between recorded sessions. If TeslaMate keeps the car online it stays awake, so idle draw rises. Battery percentages are whole numbers, which makes short windows rough.'))}</p><div class="explore-list"><div class="explore-row explore-head"><span>${esc(t('explore.when','When'))}</span><span>${esc(t('explore.hours','Hours'))}</span><span>%</span><span>kWh</span><span>W</span></div>${rows}</div>`;
+    const points=w.segments.slice().reverse().map(s=>({x:+new Date(s.at),y:s.kwh,caption:`${day(s.at)} · ${n(s.hours,1)} h · ${n(s.socLost)}%`,label:`${day(s.at)} · ${n(s.kwh,2)} kWh`}));
+    drawChart('explore-parked-chart',points,{label:t('explore.parkedChart','Energy lost per parked window'),unit:'kWh',bar:true,min:0,xLabel:x=>date(x,{day:'numeric',month:'short'})});
   }
   function renderExploreEfficiency(host,data) {
     const e=data.efficiency;
-    if(!e.samples){host.innerHTML=empty('route',t('explore.noEfficiency','No completed drives yet'),t('explore.noEfficiencyBody','Efficiency appears once a drive has recorded battery levels at both ends.'));return;}
-    host.innerHTML=`<div class="metrics-strip">${metric(t('explore.avgEfficiency','Average'),e.totalWhPerKm==null?'—':`${n(e.totalWhPerKm)} Wh/${units()==='mi'?'mi':'km'}`)}${metric(t('explore.best','Best'),e.best?`${n(e.best.whPerKm)} Wh/${units()==='mi'?'mi':'km'}`:'—','',e.best?day(e.best.at):'')}${metric(t('explore.worst','Worst'),e.worst?`${n(e.worst.whPerKm)} Wh/${units()==='mi'?'mi':'km'}`:'—','',e.worst?day(e.worst.at):'')}${metric(t('explore.distance','Distance'),`${n(e.totalKm,1)} ${units()}`)}</div><div id="explore-chart" class="chart-host"></div><p class="settings-note">${esc(t('explore.efficiencyNote','Estimated from the recorded battery change and a capacity estimate of {capacity} kWh. Cold weather, hills and very short trips move the number.',{capacity:n(data.capacityKwh,1)}))}</p>`;
-    const points=e.drives.slice().reverse().map(d=>({x:+new Date(d.at),y:d.whPerKm,caption:`${day(d.at)} · ${n(d.km,1)} ${units()}${d.outsideC==null?'':' · '+temp(d.outsideC)}`,label:`${day(d.at)} · ${n(d.whPerKm)} Wh/${units()==='mi'?'mi':'km'}`}));
-    drawChart('explore-chart',points,{label:t('explore.chartLabel','Energy per distance'),unit:`Wh/${units()==='mi'?'mi':'km'}`,bar:true,min:0,xLabel:x=>date(x,{day:'numeric',month:'short'})});
+    if(!e||!e.samples){host.innerHTML=empty('route',t('explore.noEfficiency','No completed drives yet'),t('explore.noEfficiencyBody','Efficiency appears once a drive has recorded battery levels at both ends.'));return;}
+    const unit=`Wh/${units()==='mi'?'mi':'km'}`;
+    const perUnit=v=>units()==='mi'?v*1.609344:v;
+    host.innerHTML=`<div class="metrics-strip">${metric(t('explore.avgEfficiency','Average'),e.totalWhPerKm==null?'—':`${n(perUnit(e.totalWhPerKm))} ${unit}`)}${metric(t('explore.best','Best'),e.best?`${n(perUnit(e.best.whPerKm))} ${unit}`:'—','',e.best?day(e.best.at):'')}${metric(t('explore.worst','Worst'),e.worst?`${n(perUnit(e.worst.whPerKm))} ${unit}`:'—','',e.worst?day(e.worst.at):'')}${metric(t('explore.distance','Distance'),`${dist(e.totalKm,1)} ${units()}`)}</div><div id="explore-chart" class="chart-host"></div><div class="section-head"><h3>${esc(t('explore.scatter','Efficiency and temperature'))}</h3><span class="muted">${esc(t('explore.scatterHint','Dot size shows distance'))}</span></div><div id="explore-scatter" class="chart-host"></div><p class="settings-note">${esc(t('explore.efficiencyNote','Estimated from the recorded battery change and a capacity estimate of {capacity} kWh. Cold weather, hills and very short trips move the number.',{capacity:n(data.capacityKwh,1)}))}</p>`;
+    const points=e.drives.slice().reverse().map(d=>({x:+new Date(d.at),y:perUnit(d.whPerKm),caption:`${day(d.at)} · ${n(d.km,1)} ${units()}${d.outsideC==null?'':' · '+temp(d.outsideC)}`,label:`${day(d.at)} · ${n(perUnit(d.whPerKm))} ${unit}`}));
+    drawChart('explore-chart',points,{label:t('explore.chartLabel','Energy per distance'),unit,bar:true,min:0,xLabel:x=>date(x,{day:'numeric',month:'short'})});
+    const scatter=e.drives.filter(d=>d.outsideC!=null).map(d=>({x:d.outsideC,y:perUnit(d.whPerKm),r:Math.max(3,Math.min(8,d.km/8)),caption:`${day(d.at)} · ${temp(d.outsideC)} · ${n(d.km,1)} ${units()}`,label:`${temp(d.outsideC)} · ${n(perUnit(d.whPerKm))} ${unit}`}));
+    if(scatter.length>1){
+      drawChart('explore-scatter',{series:[{key:'drives',label:t('explore.drives','Drives'),style:'scatter',points:scatter}]},{label:t('explore.scatter','Efficiency and temperature'),unit,xLabel:v=>`${n(v)}°`,digits:0});
+    } else {
+      const node=$('explore-scatter'); if(node)node.innerHTML=`<div class="chart-empty">${esc(t('explore.scatterEmpty','Temperature is not recorded for enough drives yet.'))}</div>`;
+    }
   }
-  function renderExploreCharging(host,data) {
-    const c=data.charging;
-    if(!c.samples){host.innerHTML=empty('bolt',t('explore.noCharging','No completed charges yet'),t('explore.noChargingBody','Charging hardware and cost per kWh appear after a session finishes.'));return;}
+  function renderExploreCharging(host,data,curves) {
+    const c=data?.charging;
+    if(!c||!c.samples){host.innerHTML=empty('bolt',t('explore.noCharging','No completed charges yet'),t('explore.noChargingBody','Charging hardware and cost per kWh appear after a session finishes.'));return;}
     const perKwh=value=>value==null?'—':window.MateMoney.formatMoney(value,currencyCode(),true);
     const rows=c.sessions.map(s=>`<div class="explore-row"><span>${esc(day(s.at))}</span><span>${n(s.addedKwh,1)} kWh</span><span>${s.cost==null?'—':esc(currency(s.cost))}</span><span>${perKwh(s.costPerKwh)}</span><span>${s.maxKw==null?'—':n(s.maxKw,1)+' kW'}</span><span>${s.phases?`${n(s.phases)}×${s.maxVoltage?' '+n(s.maxVoltage)+' V':''}${s.maxCurrent?' '+n(s.maxCurrent)+' A':''}`:'—'}</span><span>${s.fast?t('explore.dc','DC'):t('explore.ac','AC')}</span></div>`).join('');
-    host.innerHTML=`<div class="metrics-strip">${metric(t('explore.sessions','Sessions'),n(c.samples))}${metric(t('explore.avgCost','Average cost'),perKwh(c.avgCostPerKwh),'/kWh')}${metric(t('explore.acdc','AC / DC'),`${n(c.acSessions)} / ${n(c.dcSessions)}`)}${metric(t('explore.energy','Energy'),`${n(c.totalKwh,1)} kWh`)}</div><div class="explore-list"><div class="explore-row explore-head"><span>${esc(t('explore.when','When'))}</span><span>kWh</span><span>${esc(t('explore.cost','Cost'))}</span><span>/kWh</span><span>kW</span><span>${esc(t('explore.hardware','Hardware'))}</span><span>AC/DC</span></div>${rows}</div><p class="settings-note">${esc(t('explore.chargingNote','Hardware comes from the charging samples TeslaMate recorded. Charger brand is not shown because the car reports it as invalid.'))}</p>`;
+    host.innerHTML=`<div class="metrics-strip">${metric(t('explore.sessions','Sessions'),n(c.samples))}${metric(t('explore.avgCost','Average cost'),perKwh(c.avgCostPerKwh),'/kWh')}${metric(t('explore.acdc','AC / DC'),`${n(c.acSessions)} / ${n(c.dcSessions)}`)}${metric(t('explore.energy','Energy'),`${n(c.totalKwh,1)} kWh`)}</div>${curves?'<div id="explore-curves" class="chart-host"></div>':''}<div class="explore-list"><div class="explore-row explore-head"><span>${esc(t('explore.when','When'))}</span><span>kWh</span><span>${esc(t('explore.cost','Cost'))}</span><span>/kWh</span><span>kW</span><span>${esc(t('explore.hardware','Hardware'))}</span><span>AC/DC</span></div>${rows}</div><p class="settings-note">${esc(t('explore.chargingNote','Hardware comes from the charging samples TeslaMate recorded. Charger brand is not shown because the car reports it as invalid.'))}</p>`;
+    if(curves&&curves.curves&&curves.curves.length){
+      const series=curves.curves.map((session,index)=>({key:String(session.id),label:`${date(session.at,{day:'numeric',month:'short'})}${session.fast?' · DC':''}`,style:'line',color:index%4,points:session.points.map(p=>({x:p.x,y:p.y,label:`${n(p.x)}% · ${n(p.y,1)} kW`}))}));
+      drawChart('explore-curves',{series},{label:t('explore.curves','Power by battery level'),unit:'kW',xLabel:v=>`${n(v)}%`,digits:1,hint:t('explore.curvesHint','One line per charging session')});
+    }
   }
+  function renderExploreCosts(host,data) {
+    if(!data){host.innerHTML='<div class="chart-skeleton skeleton"></div>';return;}
+    const months=data.months||[];
+    if(!months.length){host.innerHTML=empty('bolt',t('explore.noCosts','No cost history yet'),t('explore.noCostsBody','Completed charges with recorded costs appear here by month.'));return;}
+    const totalCost=months.reduce((sum,m)=>sum+(m.cost||0),0);
+    const totalKm=months.reduce((sum,m)=>sum+(m.km||0),0);
+    const totalKwh=months.reduce((sum,m)=>sum+(m.kwh_home||0)+(m.kwh_away||0),0);
+    const labels=months.map(m=>m.month);
+    const chartData={series:[
+      {key:'home',label:t('explore.home','Saved place'),style:'bar',color:0,points:months.map((m,i)=>({x:i,y:Number(m.kwh_home)||0,label:`${m.month} · ${n(m.kwh_home,1)} kWh home`}))},
+      {key:'away',label:t('explore.away','Elsewhere'),style:'bar',color:1,points:months.map((m,i)=>({x:i,y:Number(m.kwh_away)||0,label:`${m.month} · ${n(m.kwh_away,1)} kWh away`}))},
+      {key:'cost',label:t('explore.cost','Cost'),style:'line',axis:'right',color:2,points:months.map((m,i)=>({x:i,y:Number(m.cost)||0,label:`${m.month} · ${currency(m.cost)}`}))}
+    ]};
+    host.innerHTML=`<div class="metrics-strip">${metric(t('explore.totalCost','Recorded cost'),totalCost?currency(totalCost):'—')}${metric(t('explore.costPerKm','Cost per distance'),totalKm&&totalCost?window.MateMoney.formatMoney(totalCost/distance(totalKm),currencyCode(),true):'—',`/${units()==='mi'?'mi':'km'}`)}${metric(t('explore.avgCost','Average cost'),totalKwh?window.MateMoney.formatMoney(totalCost/totalKwh,currencyCode(),true):'—','/kWh')}${metric(t('explore.energy','Energy'),`${n(totalKwh,1)} kWh`)}</div><div id="explore-cost-chart" class="chart-host"></div><p class="settings-note">${esc(t('explore.costNote','Energy is split by whether a saved place was recorded for the session; cost comes from the recorded session totals and is not recalculated from tariffs.'))}</p>`;
+    drawChart('explore-cost-chart',chartData,{label:t('explore.costTrend','Energy and cost by month'),unit:'kWh',stacked:true,rightAxis:true,rightUnit:currencyCode(),xLabel:v=>labels[Math.round(v)]||'',buckets:months.length,hint:t('explore.costHint','Bars: energy. Line: recorded cost.')});
+  }
+  function renderExploreRhythm(host,data) {
+    if(!data){host.innerHTML='<div class="chart-skeleton skeleton"></div>';return;}
+    const days=data.days||[];
+    if(!days.length){host.innerHTML=empty('chart',t('explore.noRhythm','No driving history for this year yet'),t('explore.noRhythmBody','A calendar fills in as drives are recorded.'));return;}
+    const totalKm=days.reduce((sum,d)=>sum+(d.km||0),0);
+    const drivenDays=days.filter(d=>d.drives>0).length;
+    const busiest=[...days].sort((a,b)=>(b.km||0)-(a.km||0))[0];
+    host.innerHTML=`<div class="metrics-strip">${metric(t('explore.yearDistance','Distance'),`${dist(totalKm,0)} ${units()}`)}${metric(t('explore.daysDriven','Days with a drive'),n(drivenDays))}${metric(t('explore.busiest','Busiest day'),busiest?`${dist(busiest.km,0)} ${units()}`:'—','',busiest?day(busiest.day):'')}${metric(t('explore.charges','Charges'),n(days.reduce((sum,d)=>sum+(d.sessions||0),0)))}</div><div class="calendar-wrap">${calendarMarkup(data)}</div><p class="settings-note">${esc(t('explore.calendarNote','Each square is a day; brighter means more distance. Days without recorded drives stay empty.'))}</p>`;
+  }
+  function calendarMarkup(data) {
+    const year=data.year, lookup=new Map((data.days||[]).map(d=>[d.day,d]));
+    const start=new Date(Date.UTC(year,0,1)), end=new Date(Date.UTC(year,11,31));
+    const days=Math.round((end-start)/86400000)+1;
+    const offset=(start.getUTCDay()+6)%7;
+    const weeks=Math.ceil((offset+days)/7);
+    const cell=13,gap=3,left=30,top=20,W=left+weeks*(cell+gap),H=top+7*(cell+gap);
+    const maxKm=Math.max(1,...(data.days||[]).map(d=>d.km||0));
+    let cells='',labels='';
+    for(let week=0;week<weeks;week++){
+      for(let weekday=0;weekday<7;weekday++){
+        const index=week*7+weekday-offset;
+        if(index<0||index>=days)continue;
+        const date=new Date(Date.UTC(year,0,1+index));
+        const key=date.toISOString().slice(0,10);
+        const entry=lookup.get(key);
+        const km=entry?Number(entry.km)||0:0;
+        const level=km===0?0:Math.min(4,1+Math.floor(km/maxKm*3.999));
+        const x=left+week*(cell+gap),y=top+weekday*(cell+gap);
+        cells+=`<rect class="cal-cell cal-${level}" x="${x}" y="${y}" width="${cell}" height="${cell}" rx="3"><title>${esc(key)}${entry?` · ${dist(km,0)} ${units()} · ${n(entry.drives||0)} ${t('explore.drivesLabel','drives')}`:''}</title></rect>`;
+      }
+    }
+    for(let month=0;month<12;month++){
+      const first=new Date(Date.UTC(year,month,1));
+      const week=Math.floor(((first.getUTCDay()+6)%7+ (first-Date.UTC(year,0,1))/86400000)/7);
+      labels+=`<text class="cal-month" x="${left+week*(cell+gap)}" y="${top-6}">${esc(first.toLocaleDateString(window.MateI18n.locale,{month:'short'}))}</text>`;
+    }
+    for(const [i,name] of [[0,'Mon'],[2,'Wed'],[4,'Fri']]){
+      labels+=`<text class="cal-day" x="${left-6}" y="${top+i*(cell+gap)+cell-3}" text-anchor="end">${name}</text>`;
+    }
+    return `<svg class="calendar" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('explore.calendar','Driving calendar'))}">${labels}${cells}</svg><div class="cal-legend"><span>${esc(t('explore.less','Less'))}</span><i class="cal-cell cal-0"></i><i class="cal-cell cal-1"></i><i class="cal-cell cal-2"></i><i class="cal-cell cal-3"></i><i class="cal-cell cal-4"></i><span>${esc(t('explore.more','More'))}</span></div>`;
+  }
+
   function showSettings() {
     const language=window.MateI18n.lang;
     const chemistry=state.settings?.batteryChemistry||state.summary?.settings?.batteryChemistry||'auto';
     const chemistryOption=(value,label)=>`<option value="${value}" ${chemistry===value?'selected':''}>${esc(label)}</option>`;
     const languageOptions=window.MateLanguages.LANGUAGES.map(item=>`<option value="${esc(item.code)}" ${item.code===language?'selected':''}>${esc(item.name)}</option>`).join('');
-    openSheet(t('settings.title','Preferences'),`${window.TeslaAppearance.settingsHTML()}<div class="setting-row"><label for="language-select">${t('settings.language','Language')}</label><select id="language-select">${languageOptions}</select></div><div class="setting-row"><label for="distance-units">${t('settings.units','Distance & speed')}</label><select id="distance-units"><option value="mi" ${units()==='mi'?'selected':''}>${t('settings.miles','Miles · mph')}</option><option value="km" ${units()==='km'?'selected':''}>${t('settings.km','Kilometres · km/h')}</option></select></div><div class="setting-row"><label for="currency-select">${t('settings.currency','Currency')}</label><select id="currency-select">${currencyOptions()}</select></div><div class="setting-row"><label for="battery-chemistry">${t('settings.chemistry','Battery chemistry')}</label><select id="battery-chemistry">${chemistryOption('auto',t('settings.chemistryAuto','Automatic'))}${chemistryOption('lfp','LFP')}${chemistryOption('nmc',t('settings.chemistryNmc','NMC / NCA'))}</select></div><p class="settings-note">${t('settings.savedNote','Saved for this installation. Every browser you sign in from shows the same vehicle, language, currency and distance preferences.')}</p><p class="settings-note">${t('settings.currencyNote','Currency formats recorded costs; prices are not converted. Temperatures and tyre pressure follow your TeslaMate settings.')}</p><button class="secondary" data-action="retry">${icon('refresh')} &nbsp; ${t('settings.refresh','Refresh all readings')}</button><button class="secondary" data-action="install" id="install-button" ${installPrompt?'':'hidden'}>${t('settings.install','Install Mate4Mobile')}</button><p class="settings-note">${t('settings.privateNote','Mate4Mobile displays recorded data without waking your car. Vehicle controls remain in the Tesla app.')}</p><button class="secondary" data-action="logout">${icon('lock')} &nbsp; ${t('settings.logout','Lock this device')}</button><p class="fine" style="margin-top:24px">Mate4Mobile 0.0.3-beta · ${t('settings.about','Independent companion')}<br>${t('settings.imagery','Vehicle imagery © Tesla. Not affiliated with Tesla.')}</p><p class="fine">${t('settings.unofficial','This project is an unofficial community tool and is not affiliated with, endorsed by, or supported by the official TeslaMate project.')}</p>`);
+    openSheet(t('settings.title','Preferences'),`${window.TeslaAppearance.settingsHTML()}<div class="setting-row"><label for="language-select">${t('settings.language','Language')}</label><select id="language-select">${languageOptions}</select></div><div class="setting-row"><label for="distance-units">${t('settings.units','Distance & speed')}</label><select id="distance-units"><option value="mi" ${units()==='mi'?'selected':''}>${t('settings.miles','Miles · mph')}</option><option value="km" ${units()==='km'?'selected':''}>${t('settings.km','Kilometres · km/h')}</option></select></div><div class="setting-row"><label for="currency-select">${t('settings.currency','Currency')}</label><select id="currency-select">${currencyOptions()}</select></div><div class="setting-row"><label for="battery-chemistry">${t('settings.chemistry','Battery chemistry')}</label><select id="battery-chemistry">${chemistryOption('auto',t('settings.chemistryAuto','Automatic'))}${chemistryOption('lfp','LFP')}${chemistryOption('nmc',t('settings.chemistryNmc','NMC / NCA'))}</select></div><p class="settings-note">${t('settings.savedNote','Saved for this installation. Every browser you sign in from shows the same vehicle, language, currency and distance preferences.')}</p><p class="settings-note">${t('settings.currencyNote','Currency formats recorded costs; prices are not converted. Temperatures and tyre pressure follow your TeslaMate settings.')}</p><button class="secondary" data-action="retry">${icon('refresh')} &nbsp; ${t('settings.refresh','Refresh all readings')}</button><button class="secondary" data-action="install" id="install-button" ${installPrompt?'':'hidden'}>${t('settings.install','Install Mate4Mobile')}</button><p class="settings-note">${t('settings.privateNote','Mate4Mobile displays recorded data without waking your car. Vehicle controls remain in the Tesla app.')}</p><button class="secondary" data-action="logout">${icon('lock')} &nbsp; ${t('settings.logout','Lock this device')}</button><p class="fine" style="margin-top:24px">Mate4Mobile 0.0.4-beta · ${t('settings.about','Independent companion')}<br>${t('settings.imagery','Vehicle imagery © Tesla. Not affiliated with Tesla.')}</p><p class="fine">${t('settings.unofficial','This project is an unofficial community tool and is not affiliated with, endorsed by, or supported by the official TeslaMate project.')}</p>`);
     window.TeslaAppearance.mount();
   }
   function showVehicle() {
@@ -436,6 +546,7 @@
     const pressure=value=>value==null?'—':`${n(press.unit==='psi'?value*14.5038:value,press.unit==='psi'?0:1)} ${press.unit}`;
     openSheet('Vehicle',`<p>Last recorded ${esc(ago(t.at))}</p><div class="metrics-strip">${metric('Inside',temp(t.insideC))}${metric('Outside',temp(t.outsideC))}${metric(p('Climate'),v?.climate?.on?'On':'Off')}</div><h3>${esc(p('Tyre pressure'))}</h3><div class="tyres">${[['Front left',press?.fl],['Front right',press?.fr],['Rear left',press?.rl],['Rear right',press?.rr]].map(([label,value])=>`<div><strong>${esc(pressure(value))}</strong><span>${label}</span></div>`).join('')}</div>${rows([['Battery',`${n(t.battery)}%`],['Usable battery',t.usableBattery==null?'—':`${n(t.usableBattery)}%`],['Odometer',`${dist(t.odometerKm)} ${units()}`],['Asleep · last 24 hours',duration(s.day?.asleep)],['Online · last 24 hours',duration(s.day?.online)],['Offline · last 24 hours',duration(s.day?.offline)],['Software',s.software?.version]])}`);
   }
+  let exploreMap=null;
   let leafletPromise;
   function loadLeaflet() {
     if(window.L)return Promise.resolve(window.L);
@@ -504,8 +615,8 @@
     if(button.dataset.chargeDays){state.chargeDays=Number(button.dataset.chargeDays);state.charges=null;state.chargingStats=null;document.querySelectorAll('[data-charge-days]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));$('charge-totals').innerHTML='<div class="chart-skeleton skeleton"></div>';$('charging-chart').replaceChildren();$('charge-locations').replaceChildren();$('charging-coverage').textContent='';$('charge-history-period').textContent=`Last ${state.chargeDays} days`;$('more-charges').classList.add('hidden');loadChargingStats();loadList('charges');return;}
     if(button.dataset.hours){state.hours=Number(button.dataset.hours);document.querySelectorAll('[data-hours]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.hours)===state.hours)));loadSeries();return;}
     if(button.dataset.days){state.days=Number(button.dataset.days);document.querySelectorAll('[data-days]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.days)===state.days)));loadStats();return;}
-    if(button.dataset.exploreTab){state.exploreTab=button.dataset.exploreTab;renderExplore();return;}
-    if(button.dataset.exploreDays){state.exploreDays=Number(button.dataset.exploreDays);state.explore=null;renderExplore();refresh();return;}
+    if(button.dataset.exploreTab){state.exploreTab=button.dataset.exploreTab;renderExplore();loadExploreTab();return;}
+    if(button.dataset.exploreDays){state.exploreDays=Number(button.dataset.exploreDays);state.explore=null;state.exploreCache={};renderExplore();refresh();return;}
     if(button.dataset.action==='retry'){refresh(true);return;}
     if(button.dataset.action==='install'&&installPrompt){installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;button.hidden=true;return;}
     if(button.dataset.action==='logout') {

@@ -1,6 +1,21 @@
 # Changelog
 
 
+## 0.0.4-beta — Richer dashboards
+
+- Rebuilt the chart engine: a chart can now draw several series at once, scatter plots, stacked bars, a second value axis and a legend, while single-series charts behave exactly as before.
+- Rebuilt **Explore** around six dashboards instead of three tables:
+  - **Map** — every recorded route in the window on one map, thinned server-side so a long drive does not download thousands of positions.
+  - **Parked** — parked loss per window as a chart, with the idle-watts average and the interval table.
+  - **Efficiency** — Wh per mile or km per drive, best and worst, plus a scatter of efficiency against outside temperature where dot size shows distance.
+  - **Charging** — charging power against battery level, one line per session, above the session table.
+  - **Costs** — monthly energy split between a saved place and elsewhere as stacked bars, with recorded cost on a second axis.
+  - **Rhythm** — a year calendar heatmap of distance per day.
+- Distances and consumption now convert correctly between miles and kilometres in every new view.
+- Added `/api/map`, `/api/monthly`, `/api/calendar`, `/api/curves`, `/api/compare`, `/api/states`, `/api/tpms` and `/api/updates`; the first four are used by the dashboards above, the rest are groundwork for the next views.
+- Drive details now carry recorded elevation for the upcoming elevation profile.
+- Demo data covers every new endpoint.
+
 ## 0.0.3-beta — Explore dashboards and battery chemistry
 
 - Added an **Explore** section alongside the existing views, with three dashboards over a 30, 90 or 365-day window:

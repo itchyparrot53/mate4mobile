@@ -41,6 +41,19 @@
      const sessions=charges.map(c=>({id:c.id,at:c.start,addedKwh:c.addedKwh,usedKwh:c.usedKwh,minutes:c.durationMin,cost:c.cost,costPerKwh:+(c.cost/c.addedKwh).toFixed(3),startSoc:c.startLevel,endSoc:c.endLevel,efficiencyPct:c.efficiencyPct,maxKw:c.maxPowerKw,maxVoltage:244,maxCurrent:32,phases:1,pilotCurrent:32,cable:'IEC',fast:false,outsideC:12}));
      return{windowDays:days,capacityKwh,efficiency:{drives:eff,totalWhPerKm:Math.round(totalKwh/totalKm*1000),totalKm:+totalKm.toFixed(1),totalKwh:+totalKwh.toFixed(2),best:sorted[0],worst:sorted[sorted.length-1],samples:eff.length},parked:{segments,hours:parkedHours,kwh:+parkedKwh.toFixed(2),avgWatts:Math.round(parkedKwh/parkedHours*1000),worst:segments[0],samples:segments.length},charging:{sessions,acSessions:sessions.length,dcSessions:0,avgCostPerKwh:0.085,totalKwh:+total(charges).addedKwh.toFixed(1),samples:sessions.length}};
    }
+   case 'map':return{routes:drives.slice(0,8).map((d,i)=>({id:d.id,points:Array.from({length:18},(_,j)=>[51.47+i*0.004+j*0.0014,-0.16+j*0.0011])}))};
+   case 'monthly':{
+     const months=Array.from({length:6},(_,i)=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-(5-i));const key=d.toISOString().slice(0,7);const cs=charges.filter(c=>c.end.slice(0,7)===key);const ds=drives.filter(x=>x.end.slice(0,7)===key);return{month:key,kwh_home:cs.filter(c=>c.place==='Home').reduce((s,c)=>s+c.addedKwh,0),kwh_away:cs.filter(c=>c.place!=='Home').reduce((s,c)=>s+c.addedKwh,0),cost:cs.reduce((s,c)=>s+c.cost,0),sessions:cs.length,km:ds.reduce((s,x)=>s+x.distanceKm,0),drives:ds.length};});
+     return{months};
+   }
+   case 'calendar':{
+     const year=Number(url.searchParams.get('year')||new Date().getFullYear());
+     const byDay=new Map();
+     for(const d of drives){const key=d.end.slice(0,10);const entry=byDay.get(key)||{day:key,km:0,drives:0,sessions:0,kwh:0};entry.km+=d.distanceKm;entry.drives+=1;byDay.set(key,entry);}
+     for(const c of charges){const key=c.end.slice(0,10);const entry=byDay.get(key)||{day:key,km:0,drives:0,sessions:0,kwh:0};entry.sessions+=1;entry.kwh+=c.addedKwh;byDay.set(key,entry);}
+     return{year,days:[...byDay.values()].sort((a,b)=>a.day.localeCompare(b.day))};
+   }
+   case 'curves':return{curves:charges.slice(0,5).map((c,i)=>({id:c.id,at:c.start,fast:false,points:Array.from({length:14},(_,j)=>({x:40+j*4,y:7.4-(j>9?(j-9)*0.18:0)+(i%2?0.1:0)}))}))};
    default:{const m=part.match(/^(drives|charges)\/(\d+)$/);const item=m&&(m[1]==='drives'?drives:charges).find(d=>d.id===Number(m[2]));return item?detail(item):null;}
   }
  }

@@ -19,7 +19,7 @@ Mate4Mobile is a **self-hosted web app for your existing TeslaMate installation*
 
 It runs on your server alongside TeslaMate. Your logger keeps recording; Mate4Mobile provides the daily view. Free to self-host, with no additional Tesla API connection or cloud account required.
 
-Beyond the daily view, **Explore** adds dashboards built from the same records: how much energy the car loses while parked, estimated Wh/km for every drive, and the detail of each charge — energy added versus used, phases, voltage, current and cost per kWh. Preferences also include **battery chemistry**, so an LFP car gets the right charging advice instead of a generic one.
+Beyond the daily view, **Explore** adds dashboards built from the same records: every recorded route on one map, how much energy the car loses while parked, Wh/km for each drive next to a temperature scatter, charging power against battery level for each session, monthly energy and cost, and a year calendar of distance. Preferences also include **battery chemistry**, so an LFP car gets the right charging advice instead of a generic one.
 
 <p align="center">
   <a href="https://itchyparrot53.github.io/mate4mobile/demo/">

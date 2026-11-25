@@ -452,6 +452,18 @@ select { appearance: none; padding-right: 40px; background-image: url("data:imag
 .demo-banner{background:#22332b;color:#c3e2d2;border:1px solid #354a3e}.metric-value{font-variant-numeric:tabular-nums}
 
 /* Explore dashboards */
+.chart-series-0{--series:#9ce6c5}
+.chart-series-1{--series:#89abff}
+.chart-series-2{--series:#f2b880}
+.chart-series-3{--series:#c9a7ff}
+.chart-line{stroke:var(--series,var(--green))}
+.chart-bar{fill:var(--series,var(--blue))}
+.chart-scatter{fill:var(--series,var(--green));fill-opacity:.75;stroke:none}
+.chart-axis.right{fill:var(--muted);text-anchor:start}
+.chart-legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:8px 2px 0;font-size:.75rem;color:var(--muted)}
+.chart-legend-item{display:inline-flex;align-items:center;gap:6px}
+.chart-legend-item b{color:var(--text);font-weight:550;font-variant-numeric:tabular-nums}
+.chart-swatch{width:10px;height:10px;border-radius:3px;background:var(--series,var(--green));display:inline-block}
 .explore-body{display:grid;gap:16px;margin-top:16px}
 .explore-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
 .explore-list{display:grid;gap:4px}
@@ -460,4 +472,16 @@ select { appearance: none; padding-right: 40px; background-image: url("data:imag
 .explore-row>strong{font-weight:600}
 .explore-head{background:transparent;color:var(--muted);font-size:.6875rem;text-transform:uppercase;letter-spacing:.06em;padding-top:0;padding-bottom:4px}
 .explore-row span:nth-child(1){color:var(--muted)}
+.explore-map .map-frame{height:340px;border-radius:12px;overflow:hidden}
+.calendar-wrap{overflow-x:auto;padding-bottom:4px}
+.calendar{width:100%;height:auto;min-width:520px}
+.cal-cell{stroke:var(--bg);stroke-width:1}
+.cal-0{fill:#242729}
+.cal-1{fill:#2f5f4a}
+.cal-2{fill:#3f8a66}
+.cal-3{fill:#5fbf8c}
+.cal-4{fill:#9ce6c5}
+.cal-month,.cal-day{fill:var(--muted);font:10px Inter,sans-serif}
+.cal-legend{display:flex;align-items:center;justify-content:flex-end;gap:4px;color:var(--muted);font-size:.6875rem}
+.cal-legend .cal-cell{width:11px;height:11px;display:inline-block;border-radius:2px;stroke:none}
 @media(max-width:560px){.explore-row{grid-template-columns:1.4fr repeat(2,minmax(0,1fr));row-gap:2px}.explore-row>span:nth-child(n+4),.explore-row>strong{grid-column:span 1}}

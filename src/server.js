@@ -14,6 +14,7 @@ const { thinPoints, cleanRoute, averagePower } = require('./lib');
 const { parseCursor, getActivity } = require('./activity');
 const {sampleTelemetry,getBatterySeries,getChargingStats}=require('./insights');
 const {buildExplore}=require('./explore');
+const {mapRoutes,monthly,calendar,chargingCurves,compareDrives,stateSpans,tpms,updates}=require('./visuals');
 
 // TeslaMate stores naive UTC in `timestamp without time zone` columns.
 // Tell pg to read those as UTC instead of the server's local zone.
@@ -509,7 +510,8 @@ async function getDriveDetail(id) {
   // of points to a phone.
   const routeQ = await pool.query(
     `select latitude::float8 as lat, longitude::float8 as lng, date as at,
-         speed as "speedKmh", power as "powerKw", battery_level as level
+         speed as "speedKmh", power as "powerKw", battery_level as level,
+         elevation as "elevationM"
        from positions
       where drive_id = $1
       order by date`,
@@ -545,7 +547,7 @@ async function getDriveDetail(id) {
     startPlace:r.start_place, endPlace:r.end_place, startLevel:r.start_level, endLevel:r.end_level,
     startAddress: r.start_address,
     endAddress: r.end_address,
-    telemetry:sampleTelemetry(routeQ.rows,{limit:600,keys:['speedKmh','powerKw','level']}),
+    telemetry:sampleTelemetry(routeQ.rows,{limit:600,keys:['speedKmh','powerKw','level','elevationM']}),
     route
   };
 }
@@ -782,7 +784,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === '/healthz') {
       await pool.query('select 1');
-      return json(res, 200, { ok: true, version: '0.0.3-beta', ts: new Date().toISOString() });
+      return json(res, 200, { ok: true, version: '0.0.4-beta', ts: new Date().toISOString() });
     }
 
     if (pathname === '/api/login' && req.method === 'POST') {
@@ -840,6 +842,22 @@ const server = http.createServer(async (req, res) => {
         const car = await getCar();
         if (!car) return json(res, 200, {empty: true, windowDays: days});
         return json(res, 200, await buildExplore(pool, car.id, days));
+      }
+      if (pathname === '/api/map' || pathname === '/api/monthly' || pathname === '/api/calendar' || pathname === '/api/curves' || pathname === '/api/states' || pathname === '/api/tpms' || pathname === '/api/updates' || pathname === '/api/compare') {
+        const car = await getCar();
+        if (!car) return json(res, 200, {empty: true});
+        const days = Math.min(Math.max(parseInt(url.searchParams.get('days') || '90', 10) || 90, 7), 365);
+        if (pathname === '/api/map') return json(res, 200, {routes: await mapRoutes(pool, car.id, days)});
+        if (pathname === '/api/monthly') return json(res, 200, {months: await monthly(pool, car.id, Math.min(Math.max(parseInt(url.searchParams.get('months') || '12', 10) || 12, 3), 36))});
+        if (pathname === '/api/calendar') return json(res, 200, await calendar(pool, car.id, parseInt(url.searchParams.get('year') || String(new Date().getFullYear()), 10)));
+        if (pathname === '/api/curves') return json(res, 200, {curves: await chargingCurves(pool, car.id, Math.min(Math.max(parseInt(url.searchParams.get('limit') || '6', 10) || 6, 1), 12))});
+        if (pathname === '/api/compare') {
+          const ids = (url.searchParams.get('ids') || '').split(',').map(Number).filter(Number.isFinite);
+          return json(res, 200, {drives: await compareDrives(pool, car.id, ids)});
+        }
+        if (pathname === '/api/states') return json(res, 200, {spans: await stateSpans(pool, car.id, days)});
+        if (pathname === '/api/tpms') return json(res, 200, {points: await tpms(pool, car.id, days)});
+        return json(res, 200, {updates: await updates(pool, car.id)});
       }
       if (pathname === '/api/health') {
         return json(res, 200, await getBatteryHealth());
