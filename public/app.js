@@ -3,6 +3,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const t = (key, english, params) => window.MateI18n.t(key, english, params);
+  const p = english => window.MateI18n.p(english);
   const paths = {
     car: '<path d="m4 10 2-6h12l2 6M3 10h18v8H3zM6 18v2m12-2v2M6 13h2m8 0h2M5 10h14"/>',
     bolt: '<path d="m13 2-8 12h6l-1 8 9-13h-6z"/>',
@@ -52,15 +53,15 @@
   const ageMinutes = iso => iso ? Math.max(0, (Date.now()-new Date(iso).getTime())/60000) : Infinity;
   const ago = iso => { const m = ageMinutes(iso); return !Number.isFinite(m) ? 'not recorded' : m < 1 ? 'just now' : m < 60 ? `${Math.floor(m)} min ago` : m < 1440 ? `${Math.floor(m/60)} hr ago` : `${Math.floor(m/1440)} days ago`; };
   const duration = mins => { if(mins==null)return '—';const rounded=Math.round(mins);return rounded<60?`${rounded} min`:`${Math.floor(rounded/60)}h${rounded%60?' '+rounded%60+'m':''}`; };
-  const place=(name,full)=>{if(name)return name;if(!full)return 'Location not recorded';const parts=full.split(',').map(s=>s.trim());return /^\d+[A-Za-z]?$/.test(parts[0])?parts.slice(0,2).join(' '):parts[0];};
+  const place=(name,full)=>{if(name)return name;if(!full)return p('Location not recorded');const parts=full.split(',').map(s=>s.trim());return /^\d+[A-Za-z]?$/.test(parts[0])?parts.slice(0,2).join(' '):parts[0];};
   const socUsed=d=>d.startLevel!=null&&d.endLevel!=null?d.startLevel-d.endLevel:null;
   const batteryChange=d=>socUsed(d)==null?'Battery not recorded':`${n(d.startLevel)}% → ${n(d.endLevel)}%`;
   const tariff = d => window.MateMoney.formatTariff(d, currencyCode());
-  const address = a => a ? a.split(',').map(s=>s.trim()).filter(s=>s && !['United Kingdom','UK'].includes(s)).slice(0,3).join(', ') : 'Location not recorded';
+  const address = a => a ? a.split(',').map(s=>s.trim()).filter(s=>s && !['United Kingdom','UK'].includes(s)).slice(0,3).join(', ') : p('Location not recorded');
   const set = (id,text) => { $(id).textContent = text; $(id).classList.remove('skeleton'); };
-  const metric = (label,value,unit='',note='') => `<div class="metric"><span class="metric-value">${esc(value)}${unit ? `<span class="metric-unit">${esc(unit)}</span>` : ''}</span><span class="metric-label">${esc(label)}</span>${note ? `<div class="metric-note">${esc(note)}</div>` : ''}</div>`;
-  const rows = pairs => `<dl class="detail-rows">${pairs.map(([k,v])=>`<div class="detail-row"><dt>${esc(k)}</dt><dd>${esc(v ?? '—')}</dd></div>`).join('')}</dl>`;
-  const empty = (symbol,title,body,retry=false) => `<div class="empty-state">${icon(symbol)}<h3>${esc(title)}</h3><p>${esc(body)}</p>${retry ? '<button class="secondary" data-action="retry">Try again</button>' : ''}</div>`;
+  const metric = (label,value,unit='',note='') => `<div class="metric"><span class="metric-value">${esc(value)}${unit ? `<span class="metric-unit">${esc(unit)}</span>` : ''}</span><span class="metric-label">${esc(p(label))}</span>${note ? `<div class="metric-note">${esc(p(note))}</div>` : ''}</div>`;
+  const rows = pairs => `<dl class="detail-rows">${pairs.map(([k,v])=>`<div class="detail-row"><dt>${esc(p(k))}</dt><dd>${esc(v ?? '—')}</dd></div>`).join('')}</dl>`;
+  const empty = (symbol,title,body,retry=false) => `<div class="empty-state">${icon(symbol)}<h3>${esc(p(title))}</h3><p>${esc(p(body))}</p>${retry ? `<button class="secondary" data-action="retry">${esc(p('Try again'))}</button>` : ''}</div>`;
   let toastTimer, pollTimer, freshTimer, sheetSequence = 0, activeMap = null, sheetSource = null, currentDrive=null, routeMarker=null;
   function toast(message) { $('toast').textContent=message; $('toast').classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3200); }
 
@@ -74,7 +75,7 @@
     const banner=$('connection-banner');
     const failure=state.errors.size>0 || !navigator.onLine;
     banner.classList.toggle('hidden',!failure);
-    if(failure) banner.innerHTML=`${!navigator.onLine ? 'You’re offline.' : 'Some data could not be refreshed.'} ${state.lastOk ? `Showing the last successful readings from ${esc(time(state.lastOk))}.` : 'Connect to your home network and try again.'}<button data-action="retry">Retry</button>`;
+    if(failure) banner.innerHTML=`${!navigator.onLine ? esc(t('connection.offline','You’re offline.')) : esc(t('connection.stale','Some data could not be refreshed.'))} ${state.lastOk ? esc(t('connection.lastOk','Showing the last successful readings from {time}.',{time:time(state.lastOk)})) : esc(t('connection.hint','Connect to your home network and try again.'))}<button data-action="retry">${esc(t('connection.retry','Retry'))}</button>`;
   }
   async function request(key,path,apply) {
     if(state.busy.has(key)) return state.busy.get(key);
@@ -197,15 +198,15 @@
   }
   async function boot() {
     try { const response=await fetch('/api/session',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(10000)});if(!response.ok)throw new Error('Session unavailable');const data=await response.json();if(data.authenticated)unlock();else lock(); }
-    catch { lock(); $('login-error').textContent='Connect to your home network to unlock your vehicle history.'; }
+    catch { lock(); $('login-error').textContent=t('login.noSession','Connect to your home network to unlock your vehicle history.'); }
   }
   $('login-form').addEventListener('submit',async event=>{
     event.preventDefault(); $('login-btn').disabled=true; $('login-btn').textContent='Connecting…'; $('login-error').textContent='';
     try {
       const response=await fetch('/api/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({pass:$('login-pass').value}),signal:AbortSignal.timeout(10000)});
       if(response.ok){$('login-pass').value='';unlock();}
-      else $('login-error').textContent=response.status===429?'Too many attempts. Please wait 15 minutes.':'That passphrase didn’t match. Try again.';
-    } catch { $('login-error').textContent='Cannot reach TeslaMate. Check your home network connection.'; }
+      else $('login-error').textContent=response.status===429?t('login.tooMany','Too many attempts. Please wait 15 minutes.'):t('login.mismatch','That passphrase didn’t match. Try again.');
+    } catch { $('login-error').textContent=t('login.unreachable','Cannot reach TeslaMate. Check your home network connection.'); }
     finally { $('login-btn').disabled=false; $('login-btn').textContent='Connect'; }
   });
 
@@ -238,28 +239,29 @@
     const at=s.telemetry?.batteryAt || s.telemetry?.at;
     const stale=ageMinutes(at)>15;
     $('freshness').classList.toggle('stale',stale);
-    set('freshness',stale?`Last recorded ${ago(at)}${s.status.state==='asleep'?' · Car asleep':''}`:`Updated ${ago(at)}`);
-    $('freshness').title=at?date(at,{dateStyle:'medium',timeStyle:'short'}):'No telemetry recorded';
+    const agoText=ago(at);
+    set('freshness',stale?`${t('freshness.lastRecorded','Last recorded {ago}',{ago:agoText})}${s.status.state==='asleep'?t('freshness.asleep',' · Car asleep'):''}`:t('freshness.updated','Updated {ago}',{ago:agoText}));
+    $('freshness').title=at?date(at,{dateStyle:'medium',timeStyle:'short'}):t('freshness.noTelemetry','No telemetry recorded');
   }
   function renderSummary() {
     const s=state.summary;
     if(!s?.car){ set('screen-title','Your Tesla'); set('vehicle-state','No car recorded yet'); set('freshness','Your vehicle will appear when TeslaMate starts logging.'); set('soc','—'); set('range','—'); return; }
     const t=s.telemetry, charge=s.charging;
     set('sidebar-name',s.car.name); if(state.view==='now')set('screen-title',s.car.name);
-    set('soc',`${n(t?.battery)}${t?.battery!=null?'%':''}`); set('range',t?.rangeKm!=null?`${dist(t.rangeKm)} ${units()}`:'Range not recorded');
+    set('soc',`${n(t?.battery)}${t?.battery!=null?'%':''}`); set('range',t?.rangeKm!=null?`${dist(t.rangeKm)} ${units()}`:t('now.rangeMissing','Range not recorded'));
     $('battery-fill').style.width=`${Math.max(0,Math.min(100,t?.battery || 0))}%`;
     $('battery-icon').classList.toggle('charging',s.status.state==='charging'); $('battery-icon').classList.toggle('low',t?.battery<20);
-    const names={online:'Parked',offline:'Offline',asleep:'Asleep',driving:'Driving',charging:'Charging',unknown:'Status unavailable'};
-    const label=names[s.status.state]||'Status unavailable';
+    const names={online:p('Parked'),offline:p('Offline'),asleep:p('Asleep'),driving:p('Driving'),charging:p('Charging'),unknown:p('Status unavailable')};
+    const label=names[s.status.state]||p('Status unavailable');
     set('vehicle-state',`${label}${charge?.powerKw!=null?' · '+n(charge.powerKw)+' kW':''}`);
     $('vehicle-state').classList.toggle('charging',s.status.state==='charging'); set('sidebar-state',label);
     set('sidebar-range',`${n(t?.battery)}% · ${dist(t?.rangeKm)} ${units()}`);
     set('odometer',`${dist(t?.odometerKm)} ${units()} odometer`); set('sidebar-odometer',`${dist(t?.odometerKm)} ${units()} odometer`);
-    set('software-version',s.software?`Software ${s.software.version}`:'Software not recorded');
+    set('software-version',s.software?t('now.softwareRecorded','Software {version}',{version:s.software.version}):t('now.softwareMissing','Software not recorded'));
     set('quick-climate',t?.insideC!=null?`${temp(t.insideC)} inside`:'Climate');
     $('demo-banner').classList.toggle('hidden',!s.demo);
     $('live-charge').classList.toggle('hidden',!charge?.active);
-    if(charge?.active){set('live-power',`${n(charge.powerKw)} kW`);set('live-added',charge.addedKwh!=null?`${n(charge.addedKwh,1)} kWh added`:'Energy not recorded');set('live-since',`Since ${time(charge.startedAt)}`);$('live-fill').style.width=`${Math.max(0,Math.min(100,charge.currentLevel||0))}%`;}
+    if(charge?.active){set('live-power',`${n(charge.powerKw)} kW`);set('live-added',charge.addedKwh!=null?t('now.energyAdded','{kwh} kWh added',{kwh:n(charge.addedKwh,1)}):t('now.energyNotRecorded','Energy not recorded'));set('live-since',t('now.since','Since {time}',{time:time(charge.startedAt)}));$('live-fill').style.width=`${Math.max(0,Math.min(100,charge.currentLevel||0))}%`;}
     renderFreshness(); renderNavigation(); renderActiveCharge(); renderActivityCurrent(); renderHomeSummary(); renderActivity();
   }
   function renderActiveCharge() {
@@ -273,8 +275,8 @@
   function activityDay(iso) {
     const key=dateKey(iso),today=state.today?.date||dateKey(Date.now());
     const yesterday=new Date(today+'T12:00:00Z');yesterday.setUTCDate(yesterday.getUTCDate()-1);
-    if(key===today)return 'Today';
-    if(key===yesterday.toISOString().slice(0,10))return 'Yesterday';
+    if(key===today)return p('Today');
+    if(key===yesterday.toISOString().slice(0,10))return p('Yesterday');
     return day(iso);
   }
   function activityRow(item,compact=false) {
@@ -283,7 +285,7 @@
     const subtitle=driving?`${duration(item.durationMin)} · ${batteryChange(item)}`:`${n(item.startLevel)}% → ${n(item.endLevel)}% · ${duration(item.durationMin)}`;
     const location=driving?`${place(item.startPlace,item.startAddress)} → ${place(item.endPlace,item.endAddress)}`:place(item.place,item.address);
     const stamp=compact?`${activityDay(item.end)} · ${time(item.end)}`:time(item.end);
-    return `<button class="activity-row ${compact?'latest-row':''}" data-detail="${item.type}" data-id="${item.id}"><span class="activity-symbol ${item.type}">${icon(driving?'route':'bolt')}</span><span class="activity-copy"><span class="activity-kind">${compact?'Latest '+(driving?'drive':'charge'):driving?'Drive':'Charge'}<span class="activity-time">${esc(stamp)}</span></span><span class="activity-value">${esc(value)}<span>${esc(subtitle)}</span></span><span class="activity-address">${esc(location)}</span>${!driving&&item.cost!=null?`<span class="activity-cost">${esc(currency(item.cost))} recorded cost</span>`:''}</span>${icon('arrow','chevron')}</button>`;
+    return `<button class="activity-row ${compact?'latest-row':''}" data-detail="${item.type}" data-id="${item.id}"><span class="activity-symbol ${item.type}">${icon(driving?'route':'bolt')}</span><span class="activity-copy"><span class="activity-kind">${esc(compact?p(driving?'Latest drive':'Latest charge'):p(driving?'Drive':'Charge'))}<span class="activity-time">${esc(stamp)}</span></span><span class="activity-value">${esc(value)}<span>${esc(subtitle)}</span></span><span class="activity-address">${esc(location)}</span>${!driving&&item.cost!=null?`<span class="activity-cost">${esc(currency(item.cost))} ${esc(p('recorded cost'))}</span>`:''}</span>${icon('arrow','chevron')}</button>`;
   }
   function renderHomeSummary() {
     const host=$('home-summary-body');
@@ -422,7 +424,7 @@
     const seq=openSheet('Location',mapMarkup()+`<h3>${esc(place(l.name,l.address))}</h3><p>Last seen ${esc(ago(l.at))}</p>${rows([['Latitude',n(l.lat,5)],['Longitude',n(l.lng,5)],['Recorded',date(l.at,{dateStyle:'medium',timeStyle:'short'})]])}<a class="map-link" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lng}">Open in Maps</a>`);
     mapRoute([[l.lat,l.lng]],seq,true);
   }
-  const disclosure=(title,body)=>`<details class="disclosure"><summary>${esc(title)}</summary>${body}</details>`;
+  const disclosure=(title,body)=>`<details class="disclosure"><summary>${esc(p(title))}</summary>${body}</details>`;
   function batteryRail(d) {
     return `<div class="soc-transition"><div><span>Battery</span><strong>${esc(batteryChange(d))}</strong></div><div class="soc-track"><span style="width:${Math.max(0,Math.min(100,d.startLevel||0))}%"></span><span style="width:${Math.max(0,Math.min(100,d.endLevel||0))}%"></span></div></div>`;
   }

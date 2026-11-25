@@ -5,7 +5,7 @@
 
 - Moved Preferences out of one browser and onto the server in `config.json`: vehicle model and paint, language, display currency and distance units now follow you between phone, tablet and desktop. Compose mounts the `mate4mobile-data` volume at `/data`; native installs use `data/config.json`; `CONFIG_PATH` overrides the location.
 - Saves are validated and written atomically. A read-only deployment still runs: preferences apply for the visit and the app says they could not be stored. Deleting `config.json` restores the deployment defaults.
-- Added twelve interface languages: English, German, French, Spanish, Italian, Dutch, Portuguese, Polish, Swedish, Danish, Norwegian and Finnish. A first visit follows the browser language; the choice is remembered for the installation.
+- Added twelve interface languages: English, German, French, Spanish, Italian, Dutch, Portuguese, Polish, Swedish, Danish, Norwegian and Finnish. Navigation, Preferences, vehicle states, statistics and detail-row labels are translated; English remains the fallback for anything a catalogue does not cover. A first visit follows the browser language; the choice is remembered for the installation. See `docs/TRANSLATIONS.md` for how the catalogues are built and extended.
 - Paired each language with the currency its users most often record costs in (German → EUR, Polish → PLN, Swedish → SEK, and so on). The pairing only suggests a default and can be overridden; recorded costs are never converted.
 - Documented precedence, backup, reset and the upgrade step for existing Compose files in `CONFIGURATION.md`, `INSTALL.md`, `OPERATIONS.md` and `NATIVE.md`.
 

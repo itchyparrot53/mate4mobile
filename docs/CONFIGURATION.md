@@ -49,7 +49,7 @@ The app writes one small JSON file containing the choices made in Preferences:
 | --- | --- | --- |
 | `appearance.model` | Tesla model and generation artwork shown on the dashboard. | Choosing a model again, or deleting the field. |
 | `appearance.paint` | Paint colour shown in the artwork. | Choosing a colour again. |
-| `language` | Interface language (`en`, `de`, `fr`, `es`, `it`, `nl`, `pt`, `pl`, `sv`, `da`, `nb`, `fi`). Unset means the browser language, then English. | Deleting the field. |
+| `language` | Interface language (`en`, `de`, `fr`, `es`, `it`, `nl`, `pt`, `pl`, `sv`, `da`, `nb`, `fi`). Unset means the browser language, then English. See [TRANSLATIONS.md](TRANSLATIONS.md). | Deleting the field. |
 | `currency` | Display currency. Unset means `CURRENCY`. | Deleting the field. |
 | `units` | `km` or `mi`. Unset means the TeslaMate car setting. | Deleting the field. |
 

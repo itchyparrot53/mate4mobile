@@ -28,6 +28,12 @@
     if (value != null) return format(value, {...params, n: count});
     return format(category === 'one' ? one : other, {...params, n: count});
   }
+  // p('Recorded cost') translates a data label that stays English in the code.
+  // Catalogues carry these as "phrase:<English text>" entries.
+  function p(english) {
+    const value = lookup(`phrase:${english}`);
+    return value == null ? english : value;
+  }
   function apply(root) {
     const scope = root || document;
     scope.querySelectorAll('[data-i18n]').forEach(el => {
@@ -92,7 +98,7 @@
     }
   }
   root.MateI18n = {
-    t, tn, apply, setLanguage, notify,
+    t, tn, p, apply, setLanguage, notify,
     get lang() { return state.lang; },
     get locale() { return state.locale; },
     onChange(listener) { state.listeners.push(listener); return listener; }

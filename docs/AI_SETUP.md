@@ -45,6 +45,7 @@ snippet, a summary or a previous version of this prompt.
 - docs/RELEASE.md and docs/PUBLISHING.md: only if I ask about releases.
 - docs/legal/: licences, third-party notices and Tesla image attribution.
 - docs/AI_SETUP.md: this prompt, and what a good session should produce.
+- docs/TRANSLATIONS.md: how the twelve interface languages are stored.
 Read each file whole rather than grepping for one keyword: the details that
 change a command usually sit outside the lines you expect. If the checkout is
 unavailable, ask me to paste the file or run one read-only print of it. Re-read
