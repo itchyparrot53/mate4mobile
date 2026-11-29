@@ -1,6 +1,14 @@
 # Changelog
 
 
+## 0.0.5-beta - Activity reports and lifetime badges
+
+- Review the last seven days or the distance driven since the last completed charge. Tap an efficiency band to see its drives.
+- Track four lifetime badges for driving, charging and distance in Activity.
+- Open individual sessions from the calendar and trip reports, compare repeated journeys, and inspect charging signals at the same timestamp.
+- Explore trip totals, frequent destinations, mileage, tyre pressures, vehicle states and firmware history. Journey details now include driving analysis and GPX export.
+- Shortened the guided setup prompt across the README and website.
+
 ## 0.0.4-beta — Richer dashboards
 
 - Rebuilt the chart engine: a chart can now draw several series at once, scatter plots, stacked bars, a second value axis and a legend, while single-series charts behave exactly as before.

@@ -20,3 +20,25 @@ test('single, zero and constant samples have finite geometry and visible zero-he
     assert.ok(p.coords.every(c=>Number.isFinite(c.x)&&Number.isFinite(c.y)&&c.x>=p.L&&c.x<=p.W-p.R));
   }
 });
+
+test('series layout keeps signed stacks separate on each axis', () => {
+  const {seriesLayout} = require('../public/charts');
+  const bar = (key, axis, y) => ({key, axis, style:'bar', points:[{x:1,y}]});
+  const plot = seriesLayout({series:[
+    bar('consumption','left',8), bar('regeneration','left',-4),
+    bar('other','left',3), bar('cost','right',40)
+  ]},{stacked:true,rightAxis:true});
+  assert.deepEqual(plot.list.map(s=>s.points[0].stackBase), [0,0,8,0]);
+  assert.ok(plot.left.min <= -4 && plot.left.max >= 11);
+  assert.ok(plot.right.max >= 40);
+  assert.ok(plot.y(11,'left') >= plot.T);
+  assert.ok(plot.y(-4,'left') <= plot.H-plot.B);
+});
+
+test('series layout handles empty input and centres a single reading', () => {
+  const {seriesLayout} = require('../public/charts');
+  const empty = seriesLayout({series:[]});
+  assert.ok(Number.isFinite(empty.barWidth));
+  const plot = seriesLayout({series:[{points:[{x:12,y:4}]}]});
+  assert.equal(plot.list[0].coords[0].x,(plot.L+plot.W-plot.R)/2);
+});

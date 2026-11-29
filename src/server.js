@@ -209,7 +209,7 @@ async function getSummary() {
       pool.query(
         `select date, charger_power, charge_energy_added::float8 as added_kwh,
                 battery_level, usable_battery_level, fast_charger_present,
-                conn_charge_cable, charger_voltage, charger_actual_current,
+                conn_charge_cable, charger_voltage, charger_actual_current, outside_temp::float8 as ambient, rated_battery_range_km::float8 as rated,
                 rated_battery_range_km::float8 as rated_km, ideal_battery_range_km::float8 as ideal_km
            from charges
           where charging_process_id = $1
@@ -476,6 +476,9 @@ async function getBatteryHealth() {
   };
 }
 
+const reports=require('./reports');
+const {usage}=require('./usage');
+
 async function getDriveDetail(id) {
   const car = await getCar();
   if (!car) return null;
@@ -511,7 +514,7 @@ async function getDriveDetail(id) {
   const routeQ = await pool.query(
     `select latitude::float8 as lat, longitude::float8 as lng, date as at,
          speed as "speedKmh", power as "powerKw", battery_level as level,
-         elevation as "elevationM"
+         elevation as "elevationM",inside_temp::float8 as "cabinC",outside_temp::float8 as "ambientC"
        from positions
       where drive_id = $1
       order by date`,
@@ -547,6 +550,8 @@ async function getDriveDetail(id) {
     startPlace:r.start_place, endPlace:r.end_place, startLevel:r.start_level, endLevel:r.end_level,
     startAddress: r.start_address,
     endAddress: r.end_address,
+    profile:reports.drivingProfile(routeQ.rows),
+    temperatures:sampleTelemetry(routeQ.rows.filter(row=>row.cabinC!=null||row.ambientC!=null),{limit:250,keys:['cabinC','ambientC'],gap:300000}),
     telemetry:sampleTelemetry(routeQ.rows,{limit:600,keys:['speedKmh','powerKw','level','elevationM']}),
     route
   };
@@ -575,7 +580,7 @@ async function getChargeDetail(id) {
 
   const curve = await pool.query(
     `select battery_level, usable_battery_level, charger_power,
-            charger_voltage, charger_actual_current,
+            charger_voltage, charger_actual_current, outside_temp::float8 as ambient, rated_battery_range_km::float8 as rated,
             charge_energy_added::float8 as added_kwh,
             fast_charger_present, date
        from charges
@@ -588,6 +593,7 @@ async function getChargeDetail(id) {
     level: c.battery_level,
     usable: c.usable_battery_level,
     powerKw: c.charger_power,
+    ambientC:c.ambient,ratedKm:c.rated,
     voltage: c.charger_voltage,
     amps: c.charger_actual_current,
     addedKwh: c.added_kwh,
@@ -784,7 +790,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === '/healthz') {
       await pool.query('select 1');
-      return json(res, 200, { ok: true, version: '0.0.4-beta', ts: new Date().toISOString() });
+      return json(res, 200, { ok: true, version: '0.0.5-beta', ts: new Date().toISOString() });
     }
 
     if (pathname === '/api/login' && req.method === 'POST') {
@@ -836,6 +842,34 @@ const server = http.createServer(async (req, res) => {
           if (err instanceof SettingsError) return json(res, err.status, { error: err.message });
           throw err;
         }
+      }
+      if(pathname==='/api/usage'){
+        const mode=url.searchParams.get('window')||'week';
+        if(!['week','charge'].includes(mode))return json(res,400,{error:'Invalid report window'});
+        const car=await getCar();
+        return json(res,200,car?await usage(pool,car.id,mode):{empty:true});
+      }
+      if(['/api/trip','/api/destinations','/api/mileage','/api/previous-drive','/api/visits'].includes(pathname)){
+        const car=await getCar();
+        const zone=process.env.TZ||'Europe/London';
+        const days=Math.min(365,Math.max(1,Number.parseInt(url.searchParams.get('days'),10)||30));
+        if(pathname==='/api/trip'){
+          const from=url.searchParams.get('from'),to=url.searchParams.get('to');
+          if(!reports.validTrip(from,to))return json(res,400,{error:'Choose a range of up to 366 days.'});
+          return json(res,200,car?await reports.trip(pool,car.id,from,to,zone):{events:[]});
+        }
+        if(pathname==='/api/visits'){
+          const key=url.searchParams.get('place')||'';
+          if(!/^[ag][1-9]\d{0,9}$/.test(key)||Number(key.slice(1))>2147483647)return json(res,400,{error:'Invalid destination'});
+          return json(res,200,car?await reports.visits(pool,car.id,key,days):{events:[]});
+        }
+        if(pathname==='/api/previous-drive'){
+          const id=Number(url.searchParams.get('id'));
+          if(!Number.isSafeInteger(id)||id<1||id>2147483647)return json(res,400,{error:'Invalid drive'});
+          return json(res,200,car?await reports.previousDrive(pool,car.id,id):{drive:null});
+        }
+        if(pathname==='/api/mileage')return json(res,200,car?await reports.mileage(pool,car.id,days,zone):{points:[]});
+        return json(res,200,car?await reports.destinations(pool,car.id,days):{places:[]});
       }
       if (pathname === '/api/explore') {
         const days = Math.min(Math.max(parseInt(url.searchParams.get('days') || '90', 10) || 90, 7), 365);

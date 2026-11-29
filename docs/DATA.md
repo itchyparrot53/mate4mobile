@@ -18,3 +18,21 @@ Mate4Mobile displays TeslaMate records. It does not poll Tesla, wake the car, re
 One configured car is shown per app instance. The default is the first car by ID; set `CAR_ID` explicitly for a multi-car database. The public synthetic demo has no connection to actual telemetry.
 
 The application writes no TeslaMate rows. Its only file is `config.json`, which holds the Preferences chosen in the dashboard and never contains readings; see [CONFIGURATION.md](CONFIGURATION.md#preferences-stored-on-the-server).
+
+### Additional reports and session analysis
+
+Explore → More reports provides a trip summary for a chosen date range, frequent destinations, odometer history, tyre pressures, vehicle states and firmware updates. Reports use the selected vehicle. Period-based reports use the Explore window; updates show recorded history. Destination visits count completed arrivals, grouped by saved place or destination address. Mileage uses the last recorded odometer per local day. Pressure history uses actual sampled observations.
+
+Trip dates use the installation timezone and include whole sessions by completion date. Missing costs keep the combined trip cost unknown. In a journey, Driving analysis estimates energy drawn and recovered from signed power multiplied by elapsed time at the preceding reading. Zero-length intervals and gaps over 30 seconds are excluded. Time-at-speed bands use the same intervals. Temperature charts use separately sampled cabin and ambient readings. GPX exports the displayed, reduced route, including its location coordinates.
+
+Charge detail can display power, battery level, voltage, current, ambient temperature and rated range when available. All these views use existing reader privileges.
+
+Calendar day details use the same local completion-date boundaries as Trip summary. Both link to individual sessions. Frequent destinations count and list arrivals within the selected Explore window. Drive comparisons select the latest earlier completed drive with the same ordered endpoints (saved place if present, otherwise geocoded address). Missing locations do not match. Estimated net energy subtracts recovered energy from drawn energy over recorded power intervals. When switching charging signals the cursor stays on the same recorded timestamp; missing values appear as a dash.
+
+### Activity usage and milestones
+
+Last 7 days is a rolling window. Since last charge begins at the most recent completed charge. Only completed drives wholly inside the window count. The ring allocates logged distance, not energy or time. Typical means within 15% of the vehicle’s median percentage-point drop per km across its latest 30 eligible completed drives, including recent drives in the report. Classification needs five eligible drives and an inferred capacity. Unknown distance does not contribute an invented distance to the ring. Missing or non-decreasing battery levels leave the drive unclassified. The displayed Wh/km or Wh/mi is distance-weighted over measurable drives only. Capacity is the median implied by completed charges adding over 1 kWh and at least five battery percentage points.
+
+Parked loss is a separate kWh estimate from non-increasing battery readings at session boundaries at least 30 minutes apart. The report only uses observed gaps between sessions; it does not extrapolate to now. Milestones use lifetime recorded activity, independent of the selected period: 500 miles (converted for metric display), 25 completed drives and ten completed charges.
+
+Activity → Milestones & badges awards First drive at one completed drive, Road regular at 25 drives, Plugged in at ten charges, and Distance club at 500 logged miles. The collection shows earned badges and progress towards the others.

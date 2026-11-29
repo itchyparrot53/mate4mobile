@@ -25,16 +25,19 @@ async function mapRoutes(pool, carId, days) {
         from positions
        where car_id = $1 and drive_id is not null and date >= ${since(days)}
     )
-    select drive_id, lat, lng
-      from samples
+    select s.drive_id, s.lat, s.lng, d.start_date, d.distance::float8 as km, d.duration_min
+      from samples s join drives d on d.id = s.drive_id and d.end_date is not null
      where rn = 1 or rn = total or rn % greatest(1, ceil(total / 60.0)) = 0
-     order by drive_id, rn`, [carId]);
+     order by d.start_date desc, s.drive_id, rn`, [carId]);
   const drives = new Map();
   for (const row of rows) {
-    if (!drives.has(row.drive_id)) drives.set(row.drive_id, []);
-    drives.get(row.drive_id).push([row.lat, row.lng]);
+    if (row.lat == null || row.lng == null) continue;
+    if (!drives.has(row.drive_id)) drives.set(row.drive_id, {
+      id: row.drive_id, start: row.start_date, km: row.km, minutes: row.duration_min, points: []
+    });
+    drives.get(row.drive_id).points.push([row.lat, row.lng]);
   }
-  return [...drives].map(([id, points]) => ({id, points}));
+  return [...drives.values()];
 }
 
 async function monthly(pool, carId, months = 12) {
@@ -44,7 +47,7 @@ async function monthly(pool, carId, months = 12) {
       select to_char(date_trunc('month', end_date), 'YYYY-MM') as month,
              coalesce(sum(case when geofence_id is not null then charge_energy_added else 0 end), 0)::float8 as kwh_home,
              coalesce(sum(case when geofence_id is null then charge_energy_added else 0 end), 0)::float8 as kwh_away,
-             coalesce(sum(cost), 0)::float8 as cost,
+             sum(cost)::float8 as cost, count(cost)::int as priced_sessions,
              count(*)::int as sessions
         from charging_processes
        where car_id = $1 and end_date is not null
@@ -60,25 +63,26 @@ async function monthly(pool, carId, months = 12) {
   ]);
   const byMonth = new Map();
   for (const row of chargeRows) byMonth.set(row.month, {...row, km: 0, drives: 0});
-  for (const row of driveRows) byMonth.set(row.month, {...(byMonth.get(row.month) || {month: row.month, kwh_home: 0, kwh_away: 0, cost: 0, sessions: 0}), km: row.km, drives: row.drives});
+  for (const row of driveRows) byMonth.set(row.month, {...(byMonth.get(row.month) || {month: row.month, kwh_home: 0, kwh_away: 0, cost: null, priced_sessions: 0, sessions: 0}), km: row.km, drives: row.drives});
   return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
 }
 
 async function calendar(pool, carId, year) {
   const target = Number.isFinite(Number(year)) ? Number(year) : new Date().getFullYear();
+  const zone=process.env.TZ||'Europe/London';
   const [{rows: drives}, {rows: charges}] = await Promise.all([
     pool.query(`
-      select to_char(date_trunc('day', end_date), 'YYYY-MM-DD') as day,
+      select to_char(((end_date at time zone 'UTC') at time zone $3), 'YYYY-MM-DD') as day,
              count(*)::int as drives, coalesce(sum(distance), 0)::float8 as km
         from drives
-       where car_id = $1 and end_date is not null and extract(year from end_date) = $2
-       group by 1 order by 1`, [carId, target]),
+       where car_id = $1 and end_date is not null and extract(year from ((end_date at time zone 'UTC') at time zone $3)) = $2
+       group by 1 order by 1`, [carId, target, zone]),
     pool.query(`
-      select to_char(date_trunc('day', end_date), 'YYYY-MM-DD') as day,
+      select to_char(((end_date at time zone 'UTC') at time zone $3), 'YYYY-MM-DD') as day,
              count(*)::int as sessions, coalesce(sum(charge_energy_added), 0)::float8 as kwh
         from charging_processes
-       where car_id = $1 and end_date is not null and extract(year from end_date) = $2
-       group by 1 order by 1`, [carId, target])
+       where car_id = $1 and end_date is not null and extract(year from ((end_date at time zone 'UTC') at time zone $3)) = $2
+       group by 1 order by 1`, [carId, target, zone])
   ]);
   const days = new Map();
   for (const row of drives) days.set(row.day, {day: row.day, km: row.km, drives: row.drives, sessions: 0, kwh: 0});
@@ -151,26 +155,26 @@ async function compareDrives(pool, carId, ids) {
 
 async function stateSpans(pool, carId, days) {
   const {rows} = await pool.query(`
-    select state::text as state, start_date,
+    select state::text as state, greatest(start_date,${since(days)}) as start_date,
            coalesce(end_date, now() at time zone 'UTC') as end_date
       from states
      where car_id = $1 and coalesce(end_date, now() at time zone 'UTC') >= ${since(days)}
      order by start_date`, [carId]);
   return rows.map(row => ({
     state: row.state,
-    start: new Date(row.start_date + 'Z').getTime(),
-    end: new Date(row.end_date + 'Z').getTime()
+    start: new Date(row.start_date).getTime(),
+    end: new Date(row.end_date).getTime()
   }));
 }
 
 async function tpms(pool, carId, days) {
   const {rows} = await pool.query(`
-    select date,
+    select distinct on (floor(extract(epoch from date)/$2)) date,
            tpms_pressure_fl::float8 as fl, tpms_pressure_fr::float8 as fr,
            tpms_pressure_rl::float8 as rl, tpms_pressure_rr::float8 as rr
       from positions
-     where car_id = $1 and date >= ${since(days)} and tpms_pressure_fl is not null
-     order by date`, [carId]);
+     where car_id = $1 and date >= ${since(days)} and num_nonnulls(tpms_pressure_fl,tpms_pressure_fr,tpms_pressure_rl,tpms_pressure_rr)>0
+     order by floor(extract(epoch from date)/$2), date desc,id desc`, [carId,Math.ceil(clamp(days,1,365)*86400/300)]);
   const points = thin(rows, 300).map(row => ({
     at: row.date, fl: row.fl, fr: row.fr, rl: row.rl, rr: row.rr
   }));
