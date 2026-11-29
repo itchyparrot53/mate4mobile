@@ -17,7 +17,11 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'dist/site');
  const siteTemplate=await fs.readFile(path.join(out,'index.html'),'utf8');
  if(!siteTemplate.includes('<!-- AI_SETUP_PROMPT -->'))throw new Error('Website setup prompt placeholder missing');
  const escapedPrompt=setupPrompt.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
- await fs.writeFile(path.join(out,'index.html'),siteTemplate.replace('<!-- AI_SETUP_PROMPT -->',()=>escapedPrompt));
+ const version=require('../package.json').version;
+ await fs.writeFile(path.join(out,'index.html'),siteTemplate
+   .replace('Beta <!-- RELEASE_VERSION -->',version)
+   .replace('<!-- AI_SETUP_PROMPT -->',()=>escapedPrompt));
+ await fs.cp(path.join(root,'site/previews'),path.join(out,'previews'),{recursive:true});
  await fs.writeFile(path.join(out,'setup-prompt.txt'),setupPrompt);
  await fs.mkdir(path.join(out,'assets'),{recursive:true});
  for(const [src,dest] of [['brand/wordmark.svg','wordmark.svg'],['brand/mark.svg','mark.svg'],['public/favicon.svg','favicon.svg'],['brand/exports/social-card.png','social-card.png'],['public/assets/inter-latin.woff2','inter-latin.woff2'],['public/assets/INTER-LICENSE','INTER-LICENSE']])await fs.copyFile(path.join(root,src),path.join(out,'assets',dest));
