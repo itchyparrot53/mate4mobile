@@ -1,30 +1,61 @@
 'use strict';
 
 // This file is ONLY copied into the static showcase. Production never loads it.
-// All names, routes, amounts and readings are invented. No database connection.
-(function(){
+// Synthetic drives on public roads. The build supplies four OSRM driving routes
+// from OpenStreetMap, each with [latitude, longitude, elapsed seconds] samples.
+function installDemo(roads){
  const now=Date.now(), H=3600000,D=24*H,iso=t=>new Date(t).toISOString();
  const today=new Date();today.setHours(0,0,0,0);const midnight=+today;
  const stamp=(days,hours)=>midnight-days*D+hours*H;
  // Place completed events before now, even when viewing the demo at midnight.
  const end=now-.15*H;
- const drives=Array.from({length:12},(_,i)=>{const finish=end-i*26*H,mins=i%2?24:38,km=i%2?18.4:34.6;return{id:100+i,type:'drive',start:iso(finish-mins*60000),end:iso(finish),sortStamp:iso(finish),durationMin:mins,distanceKm:km,startLevel:90-i%4,endLevel:82-i%4,startPlace:i%2?'Riverside':'Home',endPlace:i%2?'Home':'Riverside',startAddress:'Illustrative location',endAddress:'Illustrative location',avgSpeedKmh:km/(mins/60),speedMax:92,powerMax:82,powerMin:-28,startKm:24100,endKm:24100+km,ascent:64,descent:52,outsideC:12,insideC:20};});
+ const routesByDrive=new Map();
+ let odometer=24134.6;
+ const drives=Array.from({length:12},(_,i)=>{
+   const road=roads[i%roads.length], id=100+i, finish=end-i*26*H;
+   routesByDrive.set(id,road);
+   const seconds=road.points.at(-1)[2], km=road.km, endKm=odometer;
+   odometer-=km;
+   const used=Math.round(km*[.16,.21,.19,.23][i%4]/.6);
+   const endLevel=82-i%4;
+   return {id,type:'drive',start:iso(finish-seconds*1000),end:iso(finish),sortStamp:iso(finish),
+     durationMin:Math.round(seconds/60),distanceKm:km,startLevel:endLevel+used,endLevel,
+     startPlace:i%2?'Riverside':'Home',endPlace:i%2?'Home':'Riverside',
+     startAddress:i%2?'Victoria Embankment':'Kew Road',endAddress:i%2?'Kew Road':'Victoria Embankment',
+     avgSpeedKmh:km*3600/seconds,powerMax:82,powerMin:-28,startKm:odometer,endKm,
+     ascent:64,descent:52,outsideC:12,insideC:20};
+ });
+ const [parkedLat,parkedLng]=routesByDrive.get(drives[0].id).points.at(-1);
  const charges=Array.from({length:9},(_,i)=>{const finish=end-(i*3+1)*D,added=18.6+i%3*4.2,cost=+(added*.085).toFixed(2);return{id:200+i,type:'charge',start:iso(finish-3*H),end:iso(finish),sortStamp:iso(finish),durationMin:180,addedKwh:added,usedKwh:+(added*1.08).toFixed(1),cost,startLevel:47,endLevel:85,place:i%3?'Home':'Destination',address:'Illustrative location',rate:.085,fee:null,billing:'per_kwh',fast:false,avgPowerKw:7.1,maxPowerKw:7.4,efficiencyPct:92.6};});
  const items=[...drives,...charges].sort((a,b)=>b.end.localeCompare(a.end));
  const total=rows=>({sessions:rows.length,addedKwh:rows.reduce((a,x)=>a+x.addedKwh,0),usedKwh:rows.reduce((a,x)=>a+x.usedKwh,0),cost:rows.reduce((a,x)=>a+x.cost,0),costSamples:rows.length,energySamples:rows.length});
  const day=t=>new Date(t).toLocaleDateString('en-CA');
  const daily=days=>Array.from({length:days},(_,i)=>{const date=day(stamp(days-1-i,12));return {day:date,...total(charges.filter(c=>day(c.end)===date))};});
- const summary={generatedAt:iso(now),demo:true,car:{id:1,name:'Your Model 3',model:'Model 3',exteriorColor:'Black'},settings:{units:'mi',temperature:'C',preferredRange:'rated',timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,currency:'GBP'},status:{state:'asleep',since:iso(end),stale:false},telemetry:{at:iso(end),batteryAt:iso(end),battery:82,usableBattery:82,odometerKm:24134.6,rangeKm:344,insideC:20,outsideC:12,powerKw:0,speedKmh:0,elevationM:45},charging:{active:false},location:{name:'Riverside',address:'Illustrative location',lat:51.51,lng:-.11},vitals:{climate:{on:false},tpms:{fl:2.9,fr:2.9,rl:3,rr:3,unit:'bar'}},day:{asleep:1080,online:210,offline:150},software:{version:'2026.38'}};
+ const summary={generatedAt:iso(now),demo:true,car:{id:1,name:'Your Model 3',model:'Model 3',exteriorColor:'Black'},settings:{units:'mi',temperature:'C',preferredRange:'rated',timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,currency:'GBP'},status:{state:'asleep',since:iso(end),stale:false},telemetry:{at:iso(end),batteryAt:iso(end),battery:82,usableBattery:82,odometerKm:24134.6,rangeKm:344,insideC:20,outsideC:12,powerKw:0,speedKmh:0,elevationM:45},charging:{active:false},location:{name:drives[0].endPlace,address:drives[0].endAddress,lat:parkedLat,lng:parkedLng},vitals:{climate:{on:false},tpms:{fl:2.9,fr:2.9,rl:3,rr:3,unit:'bar'}},day:{asleep:1080,online:210,offline:150},software:{version:'2026.38'}};
  function detail(d){
   if(d.type==='charge')return {...d,curve:Array.from({length:60},(_,i)=>({at:iso(+new Date(d.start)+i*3*60000),voltage:236+i%6,amps:30+i%3,ambientC:10+i/45,ratedKm:200+i*2,powerKw:7.4-(i>47?(i-47)*.3:0),level:Math.round(47+i*38/59)}))};
-  const telemetry=Array.from({length:100},(_,i)=>({at:iso(+new Date(d.start)+i*d.durationMin*60000/99),lat:51.492+i*.00024+Math.sin(i*Math.PI/99)*.002*(d.id%5),lng:-.148+i*.00055+Math.sin(i/12)*.001*(1+d.id%4),speedKmh:Math.max(0,55+25*Math.sin(i/8)-(i>93?50:0)),elevationM:48+23*Math.sin(i/15),powerKw:18+28*Math.sin(i/6),level:Math.round(d.startLevel-i*(d.startLevel-d.endLevel)/99),breakBefore:false}));
+  const points=routesByDrive.get(d.id).points;
+  const start=Date.parse(d.start), duration=points.at(-1)[2];
+  const route=points.map(([lat,lng,seconds])=>({lat,lng,at:iso(start+seconds*1000)}));
+  let edge=1;
+  const telemetry=Array.from({length:100},(_,i)=>{
+    const seconds=duration*i/99;
+    while(edge<points.length-1 && points[edge][2]<seconds) edge++;
+    const [lat,lng,fromSeconds]=points[edge-1], [nextLat,nextLng,toSeconds]=points[edge];
+    const elapsed=toSeconds-fromSeconds;
+    const fraction=elapsed>0?(seconds-fromSeconds)/elapsed:0;
+    const metres=111195*Math.hypot(nextLat-lat,(nextLng-lng)*Math.cos(lat*Math.PI/180));
+    return {at:iso(start+seconds*1000),lat:lat+(nextLat-lat)*fraction,lng:lng+(nextLng-lng)*fraction,
+      speedKmh:i>0 && i<99 && elapsed>0?metres*3.6/elapsed:0,elevationM:48+23*Math.sin(i/15),
+      powerKw:18+28*Math.sin(i/6),level:Math.round(d.startLevel-i*(d.startLevel-d.endLevel)/99),breakBefore:false};
+  });
   const bins=[0,0,0,0,0]; let drawn=0,recovered=0;
   for(const point of telemetry.slice(0,-1)){
-    const seconds=d.durationMin*60/(telemetry.length-1);
+    const seconds=duration/(telemetry.length-1);
     bins[[10,40,70,100].filter(limit=>point.speedKmh>=limit).length]+=seconds;
     drawn+=Math.max(0,point.powerKw)*seconds/3600;recovered+=Math.max(0,-point.powerKw)*seconds/3600;
   }
-  return {...d,profile:{bins,drawn,recovered,covered:d.durationMin*60},temperatures:telemetry.filter((_,i)=>i%5===0).map((p,i)=>({at:p.at,cabinC:14+Math.min(7,i*.5),ambientC:12+Math.sin(i/4)})),telemetry,route:telemetry.map(p=>({lat:p.lat,lng:p.lng,at:p.at}))};
+  return {...d,speedMax:Math.max(...telemetry.map(p=>p.speedKmh)),profile:{bins,drawn,recovered,covered:duration},temperatures:telemetry.filter((_,i)=>i%5===0).map((p,i)=>({at:p.at,cabinC:14+Math.min(7,i*.5),ambientC:12+Math.sin(i/4)})),telemetry,route};
  }
  const demoPreferences={language:null,currency:'GBP',units:'mi',batteryChemistry:'auto',appearance:null};
  function response(url,options){
@@ -59,7 +90,8 @@
      const sessions=charges.map(c=>({id:c.id,at:c.start,addedKwh:c.addedKwh,usedKwh:c.usedKwh,minutes:c.durationMin,cost:c.cost,costPerKwh:+(c.cost/c.addedKwh).toFixed(3),startSoc:c.startLevel,endSoc:c.endLevel,efficiencyPct:c.efficiencyPct,maxKw:c.maxPowerKw,maxVoltage:244,maxCurrent:32,phases:1,pilotCurrent:32,cable:'IEC',fast:false,outsideC:12}));
      return{windowDays:days,capacityKwh,efficiency:{drives:eff,totalWhPerKm:Math.round(totalKwh/totalKm*1000),totalKm:+totalKm.toFixed(1),totalKwh:+totalKwh.toFixed(2),best:sorted[0],worst:sorted[sorted.length-1],samples:eff.length},parked:{segments,hours:parkedHours,kwh:+parkedKwh.toFixed(2),avgWatts:Math.round(parkedKwh/parkedHours*1000),worst:segments[0],samples:segments.length},charging:{sessions,acSessions:sessions.length,dcSessions:0,avgCostPerKwh:0.085,totalKwh:+total(charges).addedKwh.toFixed(1),samples:sessions.length}};
    }
-   case 'map':return{routes:drives.map((d,i)=>({id:d.id,start:d.start,km:d.distanceKm,minutes:d.durationMin,points:detail(d).route.filter((_,j)=>j%4===0).map(p=>[p.lat,p.lng])}))};
+   case 'map':return{routes:drives.map(d=>({id:d.id,start:d.start,km:d.distanceKm,minutes:d.durationMin,
+     points:routesByDrive.get(d.id).points.map(([lat,lng])=>[lat,lng])}))};
    case 'monthly':{
      const months=Array.from({length:6},(_,i)=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-(5-i));const key=d.toISOString().slice(0,7);const cs=charges.filter(c=>c.end.slice(0,7)===key);const ds=drives.filter(x=>x.end.slice(0,7)===key);return{month:key,kwh_home:cs.filter(c=>c.place==='Home').reduce((s,c)=>s+c.addedKwh,0),kwh_away:cs.filter(c=>c.place!=='Home').reduce((s,c)=>s+c.addedKwh,0),cost:cs.reduce((s,c)=>s+c.cost,0),sessions:cs.length,km:ds.reduce((s,x)=>s+x.distanceKm,0),drives:ds.length};});
      return{months};
@@ -111,4 +143,4 @@
  }
  const original=window.fetch.bind(window);
  window.fetch=async(input,options)=>{const url=new URL(typeof input==='string'?input:input.url,location.href);if(url.origin===location.origin&&url.pathname.includes('/api/')){const data=response(url,options);return new Response(JSON.stringify(data||{error:'Demo endpoint unavailable'}),{status:data?200:404,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}return original(input,options);};
-})();
+}

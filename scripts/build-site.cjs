@@ -41,7 +41,9 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'dist/site');
  await rewrite(path.join(out,'demo'));
  // Do not offer a worker or installable manifest for the public demo.
  await fs.rm(path.join(out,'demo/sw.js'));await fs.rm(path.join(out,'demo/manifest.webmanifest'));
- await fs.copyFile(path.join(root,'site/demo-data.js'),path.join(out,'demo/demo-data.js'));
+ const adapter=await fs.readFile(path.join(root,'site/demo-data.js'),'utf8');
+ const demoRoads=JSON.parse(await fs.readFile(path.join(root,'site/demo-routes.json'),'utf8'));
+ await fs.writeFile(path.join(out,'demo/demo-data.js'),adapter+'\ninstallDemo('+JSON.stringify(demoRoads)+');\n');
  await fs.writeFile(path.join(out,'.nojekyll'),'');
  await fs.writeFile(path.join(out,'404.html'),'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found · Mate4Mobile</title><body style="background:#161819;color:#f0f3f1;font:18px system-ui;padding:15vh 10vw"><h1>This road ends here.</h1><p>That page could not be found.</p><a style="color:#9ce6c5" href="https://itchyparrot53.github.io/mate4mobile/">Return to Mate4Mobile</a></body></html>');
  console.log('Built dist/site: showcase, brand kit and isolated synthetic app demo.');
