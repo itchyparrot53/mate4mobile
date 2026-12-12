@@ -829,7 +829,9 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { authenticated: authed(req) });
       }
       if (pathname === '/api/settings') {
-        if (req.method === 'GET') return json(res, 200, { settings: settings.public(), languages: LANGUAGES });
+        // Preferences still work during a telemetry outage. Detection is optional.
+        const car = await getCar().catch(() => null);
+        if (req.method === 'GET') return json(res, 200, { settings: settings.public(car), languages: LANGUAGES });
         let body;
         try {
           body = JSON.parse(await readBody(req, 8192));
@@ -837,7 +839,7 @@ const server = http.createServer(async (req, res) => {
           return json(res, 400, { error: 'bad request' });
         }
         try {
-          return json(res, 200, { settings: await settings.update(body), languages: LANGUAGES });
+          return json(res, 200, { settings: await settings.update(body, car), languages: LANGUAGES });
         } catch (err) {
           if (err instanceof SettingsError) return json(res, err.status, { error: err.message });
           throw err;

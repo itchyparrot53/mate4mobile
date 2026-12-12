@@ -6,6 +6,21 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const appearance = require('../public/appearance.js');
+const {appearanceForCar} = require('../src/vehicle-appearance');
+
+test('TeslaMate models, VIN years and paint aliases select available local artwork', () => {
+  const cases = [
+    [{model:'Y', exterior_color:'StealthGrey'}, 'my-refresh', 'PN01'],
+    [{model:'Model Y', exterior_color:'MidnightSilver'}, 'my-original', 'PMNG'],
+    [{model:'3', vin:'5YJ300000LA000001', exterior_color:'PearlWhite'}, 'm3-chrome', 'PPSW'],
+    [{model:'3', vin:'5YJ300000PA000001', exterior_color:'DeepBlue'}, 'm3-black-trim', 'PPSB'],
+    [{model:'S', exterior_color:'PN02'}, 'ms-modern', 'PN02'],
+    [{model:' x ', exterior_color:'unlisted'}, 'mx-modern', 'PX02'],
+    [{model:'Cybertruck', exterior_color:'White'}, 'm3-refresh', 'PBSB'],
+    [null, 'm3-refresh', 'PBSB']
+  ];
+  for (const [car,model,paint] of cases) assert.deepEqual(appearanceForCar(car), {model,paint});
+});
 
 test('old, corrupt and unrecognised stored preferences resolve to supported assets',()=>{
   for(const value of [null,'broken','null','[]','42','{"model":"__proto__","paint":"constructor"}']) {

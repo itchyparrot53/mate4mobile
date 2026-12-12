@@ -219,7 +219,7 @@
     const browser = window.MateLanguages.fromBrowser(navigator.languages || [navigator.language]);
     await window.MateI18n.setLanguage(settings.language || browser || 'en');
     relabelTitles();
-    if (window.TeslaAppearance) window.TeslaAppearance.hydrate(settings.appearance);
+    if (window.TeslaAppearance) window.TeslaAppearance.hydrate(settings.appearance, settings.defaults?.appearance);
     renderNavigation();
     if(state.view==='explore')renderExplore();
     if(state.view==='activity')renderUsage();

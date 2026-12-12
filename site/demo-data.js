@@ -40,7 +40,8 @@
        }
        Object.assign(summary.settings,{currency:demoPreferences.currency,units:demoPreferences.units});
      }
-     return {settings:demoPreferences};
+     const appearance={model:'m3-refresh',paint:'PBSB'};
+     return {settings:{...demoPreferences,appearance:demoPreferences.appearance||appearance,defaults:{appearance}}};
    }
    case 'summary':return summary;
    case 'activity':{const td=drives.filter(d=>+new Date(d.end)>=midnight),tc=charges.filter(d=>+new Date(d.end)>=midnight);return{items,hasMore:false,nextCursor:null,asOf:iso(now),today:{date:day(now),timezone:summary.settings.timezone,drives:td.length,charges:tc.length,distanceKm:td.reduce((s,d)=>s+d.distanceKm,0),driveMinutes:td.reduce((s,d)=>s+d.durationMin,0),addedKwh:tc.reduce((s,d)=>s+d.addedKwh,0),distanceSamples:td.length,energySamples:tc.length}};}

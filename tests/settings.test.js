@@ -14,6 +14,24 @@ test('config path follows CONFIG_PATH and defaults below the app', () => {
   assert.ok(configPath({}).endsWith(path.join('data', 'config.json')));
 });
 
+test('appearance follows the selected car until explicitly overridden, including after reset', async () => {
+  const file = path.join(await tempDir(), 'config.json');
+  const store = new SettingsStore({file}).loadSync();
+  const car = {model:'Y', exterior_color:'StealthGrey', vin:'7SAY00000VA000001'};
+  const detected = {model:'my-refresh', paint:'PN01'};
+  const manual = {model:'m3-refresh', paint:'PBSB'};
+  assert.deepEqual(store.public(car).appearance, detected);
+  assert.deepEqual((await store.update({language:'de'}, car)).appearance, detected);
+  assert.equal(JSON.parse(await fsp.readFile(file)).appearance, null);
+  await store.update({appearance:manual}, car);
+  const restarted = new SettingsStore({file}).loadSync();
+  assert.deepEqual(restarted.public(car).appearance, manual);
+  assert.deepEqual(restarted.public(car).defaults.appearance, detected);
+  assert.deepEqual((await restarted.update({appearance:null}, car)).appearance, detected);
+  assert.deepEqual(new SettingsStore({file}).loadSync().public({model:'X'}).appearance,
+    {model:'mx-modern', paint:'PX02'});
+});
+
 test('a missing file falls back to deployment defaults', async () => {
   const dir = await tempDir();
   const store = new SettingsStore({file: path.join(dir, 'config.json'), env: {CURRENCY: 'EUR'}}).loadSync();

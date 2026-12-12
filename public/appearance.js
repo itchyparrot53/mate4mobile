@@ -31,6 +31,7 @@
   const t = (key, english, params) => globals.MateI18n ? globals.MateI18n.t(key, english, params) : english;
   let selection; try { selection = parse(localStorage.getItem(KEY)); } catch { selection = resolve(DEFAULT); }
   let committed = selection, sequence = 0, loading = false;
+  let automatic = DEFAULT;
   let status = t('appearance.saved', 'Saved for this installation.');
   function imageMarkup() {
     const {model, paint} = details(committed);
@@ -78,8 +79,9 @@
   }
   async function choose(value, persist=true) {
     const ticket = ++sequence, previous = committed;
-    const rebuild = selection.model !== value.model;
-    selection = resolve(value); loading = true; status = t('appearance.loading','Loading preview…'); mount(rebuild);
+    const next = resolve(value ?? automatic);
+    const rebuild = selection.model !== next.model;
+    selection = next; loading = true; status = t('appearance.loading','Loading preview…'); mount(rebuild);
     document.querySelectorAll('.car-art').forEach(el=>el.classList.add('vehicle-loading'));
     try {
       await preload(details(selection).paint.src);
@@ -88,10 +90,17 @@
       status = t('appearance.saved','Saved for this installation.');
       if(persist) {
         let deviceSaved = false;
-        try {localStorage.setItem(KEY,JSON.stringify(committed));deviceSaved=true;}
+        try {
+          if (value == null) localStorage.removeItem(KEY);
+          else localStorage.setItem(KEY,JSON.stringify(committed));
+          deviceSaved=true;
+        }
         catch { /* the server copy is the durable one */ }
         if(globals.MateSettings) {
-          try { await globals.MateSettings.save({appearance: committed}); }
+          try {
+            const saved = await globals.MateSettings.save({appearance: value == null ? null : committed});
+            if (ticket === sequence && saved?.appearance) hydrate(saved.appearance, saved.defaults?.appearance);
+          }
           catch { status = deviceSaved ? t('appearance.savedDevice','Saved on this device only. The server could not store it.') : t('appearance.applied','Applied for this visit. Storage is unavailable.'); }
         }
       }
@@ -105,20 +114,24 @@
       }
     } finally {
       if(ticket===sequence) {
-        loading = false; mount(selection.model!==value.model);
+        loading = false; mount(selection.model!==next.model);
         document.querySelectorAll('.car-art').forEach(el=>el.classList.remove('vehicle-loading'));
       }
     }
   }
   // Adopt the installation's stored choice (config.json) once it arrives.
-  function hydrate(value) {
+  function hydrate(value, detected) {
+    automatic = resolve(detected);
     if (!value) return;
     const next = resolve(value);
-    const changed = next.model !== committed.model || next.paint !== committed.paint;
+    const rebuild = next.model !== selection.model;
+    ++sequence;
     selection = next; committed = next;
+    loading = false;
+    document.querySelectorAll('.car-art').forEach(el=>el.classList.remove('vehicle-loading'));
     status = t('appearance.saved','Saved for this installation.');
-    if (changed) applyImages(next);
-    mount();
+    applyImages(next);
+    mount(rebuild);
   }
   document.addEventListener('change',event=>{
     if(event.target.id==='vehicle-model') choose(changeModel(selection,event.target.value));
@@ -126,7 +139,7 @@
   document.addEventListener('click',event=>{
     const paint=event.target.closest('[data-vehicle-paint]');
     if(paint) choose({...selection,paint:paint.dataset.vehiclePaint});
-    if(event.target.closest('[data-appearance-reset]')) choose(DEFAULT);
+    if(event.target.closest('[data-appearance-reset]')) choose(null);
   });
   // Retry a saved image after reconnecting, without changing the saved choice.
   window.addEventListener('online',()=>choose(committed,false));

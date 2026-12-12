@@ -5,6 +5,7 @@ const fsp = fs.promises;
 const path = require('path');
 const { getCurrencyCode } = require('../public/money');
 const { resolve: resolveAppearance } = require('../public/appearance');
+const { appearanceForCar } = require('./vehicle-appearance');
 const { codes: LANGUAGE_CODES } = require('../public/languages');
 
 const UNITS = ['km', 'mi'];
@@ -111,30 +112,30 @@ class SettingsStore {
   get appearance() { return this.stored.appearance || this.defaultAppearance; }
 
   // The API returns what is stored, plus the deployment defaults the UI shows.
-  public() {
+  public(car) {
+    const detectedAppearance = appearanceForCar(car);
     return {
-      appearance: this.appearance,
+      appearance: this.stored.appearance || detectedAppearance,
       language: this.language,
       currency: this.currency,
       currencySource: this.stored.currency ? 'config' : 'deployment',
       units: this.units,
       batteryChemistry: this.batteryChemistry,
-      defaults: { currency: this.currencyDefault(), language: null, units: null, batteryChemistry: 'auto' }
+      defaults: { appearance: detectedAppearance, currency: this.currencyDefault(), language: null, units: null, batteryChemistry: 'auto' }
     };
   }
 
-  async update(input) {
+  async update(input, car) {
     const change = cleanChange(input);
     const next = { ...this.stored };
     for (const key of KEYS) {
       if (!Object.prototype.hasOwnProperty.call(change, key)) continue;
-      if (key === 'appearance') next.appearance = change.appearance || this.defaultAppearance;
-      else next[key] = change[key];
+      next[key] = change[key];
     }
     await this.write(next);
     this.stored = next;
     this.loaded = true;
-    return this.public();
+    return this.public(car);
   }
 
   async write(next) {
